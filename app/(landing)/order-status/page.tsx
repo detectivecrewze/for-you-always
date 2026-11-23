@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import Navbar from "../../components/Navbar";
 import Link from "next/link";
 import { trackMetaPurchase } from "@/lib/pixel";
@@ -56,7 +56,7 @@ function parseMagicLinks(raw: string): MagicLinks {
 }
 
 // Single product card shown in the paid state
-function ProductCard({ productKey, link }: { productKey: string; link: string }) {
+function ProductCard({ productKey, link, hideToken = false }: { productKey: string; link: string; hideToken?: boolean }) {
     const isThreeSlot = productKey.endsWith("_3slot");
     const isUnbox = productKey.startsWith("unbox_") || productKey.startsWith("giftbox_");
     const baseKey = productKey.replace("unbox_", "").replace("giftbox_", "").replace("_3slot", "").replace("_dfy", "");
@@ -131,7 +131,7 @@ function ProductCard({ productKey, link }: { productKey: string; link: string })
                     <p style={{ margin: 0, fontSize: 12, color: "#9a8a80", fontFamily: "var(--font-sans)", whiteSpace: "normal", overflowWrap: "break-word" }}>
                         {meta.desc}
                     </p>
-                    {token && (
+                    {!hideToken && token && (
                         <div style={{ marginTop: 8, display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
                             <span style={{ fontSize: 11, fontFamily: "monospace", fontWeight: 700, padding: "3px 8px", background: "rgba(56,42,36,0.06)", borderRadius: 6, color: "#382a24", letterSpacing: "0.05em", wordBreak: "break-all" }}>
                                 Token: {token}
@@ -189,12 +189,16 @@ export default function OrderStatusPage() {
     const [searchInput, setSearchInput] = useState("");
     const [magicLinks, setMagicLinks] = useState<MagicLinks | null>(null);
     const [productId, setProductId] = useState<string>("");
+    const [sandboxEmailStatus, setSandboxEmailStatus] = useState<string | null>(null);
+    const [sandboxComplete, setSandboxComplete] = useState(false);
+    const [sandboxPaymentUrl, setSandboxPaymentUrl] = useState<string | null>(null);
     const [fulfillmentStatus, setFulfillmentStatus] = useState<string | null>(null);
     const [customizationStatus, setCustomizationStatus] = useState<string | null>(null);
     const [trackingNumber, setTrackingNumber] = useState<string | null>(null);
     const [courier, setCourier] = useState<string | null>(null);
     const [copiedResi, setCopiedResi] = useState(false);
     const [liveTracking, setLiveTracking] = useState<LiveTrackingState | null>(null);
+    const lastDokuReconcileRef = useRef<Record<string, number>>({});
 
     const handleFetchLiveTracking = async (waybill: string, courierName: string) => {
         if (liveTracking?.data) {
@@ -215,31 +219,72 @@ export default function OrderStatusPage() {
         }
     };
 
-    const fetchOrder = async (id: string) => {
-        setStatus("loading");
+    const fetchOrder = useCallback(async (id: string, quiet = false) => {
+        if (!quiet) setStatus("loading");
         setOrderId(id);
         try {
+            const isSandbox = /^FYASB[0-9A-F]{24}$/.test(id);
+            const isDokuLive = /^(?:FYADK[0-9A-F]{24}|ORDER-[A-Z]{3,8}-[0-9]{13}[0-9A-F]{3})$/.test(id);
+            const isDoku = isSandbox || isDokuLive;
             const gatewayUrl = process.env.NEXT_PUBLIC_PAYMENT_GATEWAY_URL || "https://pakasir-gateway.aldoramadhan16.workers.dev";
-            const res = await fetch(`${gatewayUrl}/api/status?order_id=${id}`);
-            const data = await res.json();
+            const res = await fetch(isDoku
+                ? `${isSandbox ? "/api/doku-sandbox" : "/api/doku"}?invoice=${encodeURIComponent(id)}`
+                : `${gatewayUrl}/api/status?order_id=${encodeURIComponent(id)}`, { cache: "no-store" });
+            let raw = await res.json();
 
-            if (!res.ok || data.error) {
+            if (isDokuLive && res.ok && raw.status === "pending" &&
+                Date.now() / 1000 - Number(raw.created_at) >= 60 &&
+                Date.now() - (lastDokuReconcileRef.current[id] || 0) >= 60000) {
+                lastDokuReconcileRef.current[id] = Date.now();
+                try {
+                    const checked = await fetch("/api/doku", {
+                        method: "POST", headers: { "Content-Type": "application/json" },
+                        body: JSON.stringify({ action: "reconcile", invoice: id }),
+                    });
+                    if (checked.ok) raw = await checked.json();
+                } catch { /* webhook or the next poll can still update this order */ }
+            }
+
+            if (!res.ok || raw.error) {
                 setStatus("error");
                 return;
             }
 
+            const fulfillment = raw.fulfillment;
+            const fulfillmentItems = isDoku
+                ? fulfillment?.items || (fulfillment?.product_id ? [fulfillment] : []) : [];
+            const sandboxLinks = Object.fromEntries(fulfillmentItems
+                .filter((item: { product_id: string; studio_url?: string }) => item.studio_url)
+                .map((item: { product_id: string; studio_url: string }) => [item.product_id, item.studio_url]));
+            const data = isDoku ? {
+                status: raw.status,
+                product_id: raw.items?.map((item: { id: string }) => item.id).join(",") || "",
+                gross_amount: raw.amount,
+                magic_link: Object.keys(sandboxLinks).length ? sandboxLinks : null,
+                fulfillment_status: fulfillment?.status,
+            } : raw;
+            if (isDoku) {
+                setSandboxEmailStatus(raw.email_delivery || null);
+                setSandboxPaymentUrl(raw.payment_url || null);
+                setSandboxComplete(fulfillment?.status === "ready" && ["sent", "blocked", "disabled"].includes(raw.email_delivery));
+                setMagicLinks(data.magic_link);
+                setProductId(data.product_id);
+            }
+
             if (data.status === "paid" || data.status === "success") {
-                trackMetaPurchase(id, data.product_id);
-                const purchaseMarker = `fya_posthog_purchase_${id}`;
-                if (!window.localStorage.getItem(purchaseMarker)) {
-                    void import("posthog-js").then(({ default: posthog }) => {
-                        posthog.capture("purchase", {
-                            product_id: data.product_id,
-                            price: Number(data.gross_amount) || 0,
-                            currency: "IDR",
-                        });
-                        window.localStorage.setItem(purchaseMarker, "1");
-                    }).catch(() => {});
+                if (!isSandbox) {
+                    trackMetaPurchase(id, data.product_id);
+                    const purchaseMarker = `fya_posthog_purchase_${id}`;
+                    if (!window.localStorage.getItem(purchaseMarker)) {
+                        void import("posthog-js").then(({ default: posthog }) => {
+                            posthog.capture("purchase", {
+                                product_id: data.product_id,
+                                price: Number(data.gross_amount) || 0,
+                                currency: "IDR",
+                            });
+                            window.localStorage.setItem(purchaseMarker, "1");
+                        }).catch(() => {});
+                    }
                 }
                 setStatus("paid");
                 if (data.magic_link) {
@@ -274,7 +319,7 @@ export default function OrderStatusPage() {
             console.error("Failed to check status", err);
             setStatus("error");
         }
-    };
+    }, []);
 
     useEffect(() => {
         window.scrollTo(0, 0);
@@ -287,7 +332,13 @@ export default function OrderStatusPage() {
             else void fetchOrder(id);
         }, 0);
         return () => window.clearTimeout(timer);
-    }, []);
+    }, [fetchOrder]);
+
+    useEffect(() => {
+        if (!orderId || !/^(?:FYASB[0-9A-F]{24}|FYADK[0-9A-F]{24}|ORDER-[A-Z]{3,8}-[0-9]{13}[0-9A-F]{3})$/.test(orderId) || sandboxComplete || status === "error") return;
+        const timer = window.setInterval(() => void fetchOrder(orderId, true), 5000);
+        return () => window.clearInterval(timer);
+    }, [fetchOrder, orderId, sandboxComplete, status]);
 
     const handleSearchSubmit = (e: React.FormEvent) => {
         e.preventDefault();
@@ -307,7 +358,7 @@ export default function OrderStatusPage() {
             return (
                 <div style={{ display: "flex", flexDirection: "column", gap: 12, width: "100%", marginBottom: 32 }}>
                     {entries.map(([key, link]) => (
-                        <ProductCard key={key} productKey={key} link={link} />
+                        <ProductCard key={key} productKey={key} link={link} hideToken={Boolean(orderId && /^(?:FYASB[0-9A-F]{24}|FYADK[0-9A-F]{24}|ORDER-[A-Z]{3,8}-[0-9]{13}[0-9A-F]{3})$/.test(orderId))} />
                     ))}
                 </div>
             );
@@ -318,14 +369,16 @@ export default function OrderStatusPage() {
         if (!magicLinks.startsWith("ERROR:") && !magicLinks.startsWith("PENDING_")) {
             return (
                 <div style={{ display: "flex", flexDirection: "column", gap: 12, width: "100%", marginBottom: 32 }}>
-                    <ProductCard productKey={key} link={magicLinks} />
+                    <ProductCard productKey={key} link={magicLinks} hideToken={Boolean(orderId && /^(?:FYASB[0-9A-F]{24}|FYADK[0-9A-F]{24}|ORDER-[A-Z]{3,8}-[0-9]{13}[0-9A-F]{3})$/.test(orderId))} />
                 </div>
             );
         }
         return null;
     };
 
-    const productCount = magicLinks && typeof magicLinks === "object"
+    const isSandboxOrder = Boolean(orderId?.startsWith("FYASB"));
+    const isDokuOrder = isSandboxOrder || Boolean(orderId && /^(?:FYADK[0-9A-F]{24}|ORDER-[A-Z]{3,8}-[0-9]{13}[0-9A-F]{3})$/.test(orderId));
+    const productCount = isDokuOrder ? productId.split(",").filter(Boolean).length : magicLinks && typeof magicLinks === "object"
         ? Object.keys(magicLinks).length
         : 1;
     const isBundle = productCount > 1;
@@ -404,7 +457,9 @@ export default function OrderStatusPage() {
                                     color: "#6e5c53", lineHeight: 1.7,
                                     maxWidth: 440, margin: "0 auto",
                                 }}>
-                                    {isPlan
+                                    {isDokuOrder && fulfillmentStatus !== "ready" && !isDoneForYou
+                                        ? "Pembayaran berhasil. Studio gift sedang disiapkan; halaman ini akan memperbarui link secara otomatis."
+                                        : isPlan
                                         ? "Pembayaran berhasil. Isi form The Plan agar cerita, detail acara, foto, video, dan pilihan musikmu langsung masuk ke tim produksi. Link form juga sudah dikirimkan ke email kamu."
                                         : isDoneForYou
                                         ? `Pesanan Terima Jadi untuk ${doneForYouProductName} sudah tercatat. Kirim bahanmu melalui WhatsApp agar tim kami dapat mulai mengerjakan.`
@@ -413,7 +468,7 @@ export default function OrderStatusPage() {
                                             : isSorryStudioPending
                                                 ? "Pembayaranmu sudah berhasil. Studio personal sedang kami siapkan."
                                                 : "Terima kasih atas pesananmu! Berikut akses ke kado digital kamu."}
-                                    {!isPlan && !isDoneForYou && !isSorryStudioPending && <> <strong>Link juga sudah dikirimkan ke email kamu.</strong></>}
+                                    {!isPlan && !isDoneForYou && !isSorryStudioPending && (!isDokuOrder || sandboxEmailStatus === "sent") && <> <strong>Link juga sudah dikirimkan ke email kamu.</strong></>}
                                 </p>
                             </div>
 
@@ -753,19 +808,20 @@ export default function OrderStatusPage() {
                             })()}
 
                             {/* Fallback text if no cards */}
-                            {!magicLinks && (
+                            {!magicLinks && !isDoneForYou && (
                                 <p style={{
                                     fontFamily: "var(--font-sans)", fontSize: "1rem",
                                     color: "#6e5c53", lineHeight: 1.8, textAlign: "center",
                                     maxWidth: 480, margin: "0 auto 40px",
                                 }}>
-                                    Link studio kado digital kamu telah dikirimkan ke email <strong>{orderId}</strong>.
-                                    Silakan periksa folder Inbox atau Spam.
+                                    {isDokuOrder
+                                        ? "Studio gift sedang disiapkan. Link akan muncul di halaman ini setelah siap."
+                                        : <>Link studio kado digital kamu telah dikirimkan ke email <strong>{orderId}</strong>. Silakan periksa folder Inbox atau Spam.</>}
                                 </p>
                             )}
 
                             {/* Email reminder pill */}
-                            <div style={{
+                            {(!isDokuOrder || sandboxEmailStatus === "sent") && <div style={{
                                 display: "flex", alignItems: "center", gap: 8, justifyContent: "center",
                                 background: "rgba(205,171,143,0.1)", border: "1px solid rgba(205,171,143,0.25)",
                                 borderRadius: 999, padding: "10px 20px", marginBottom: 32,
@@ -777,7 +833,7 @@ export default function OrderStatusPage() {
                                 <span style={{ fontSize: 12, color: "#a88365", fontFamily: "var(--font-sans)", fontWeight: 600 }}>
                                     Link juga dikirim ke email kamu · Cek Inbox / Spam
                                 </span>
-                            </div>
+                            </div>}
 
                             {/* Action buttons */}
                             <div style={{ display: "flex", flexDirection: "column", gap: 12, alignItems: "center" }}>
@@ -846,8 +902,9 @@ export default function OrderStatusPage() {
                                 fontFamily: "var(--font-sans)", fontSize: "clamp(1rem, 2vw, 1.05rem)",
                                 color: "#6e5c53", lineHeight: 1.8, maxWidth: 440, margin: "0 auto 40px",
                             }}>
-                                Pesanan <strong>{orderId}</strong> belum terbayar.
-                                Ingin bayar lebih cepat? Hubungi Admin via WhatsApp.
+                                {isDokuOrder
+                                    ? <>Pesanan <strong>{orderId}</strong> sedang menunggu konfirmasi DOKU. Status akan diperbarui otomatis.</>
+                                    : <>Pesanan <strong>{orderId}</strong> belum terbayar. Ingin bayar lebih cepat? Hubungi Admin via WhatsApp.</>}
                             </p>
 
                             <div style={{ display: "flex", flexDirection: "column", gap: 12, alignItems: "center" }}>
@@ -866,7 +923,7 @@ export default function OrderStatusPage() {
                                     Kembali ke Beranda
                                 </Link>
                                 <a
-                                    href={`https://wa.me/6281936109076?text=Halo%20Admin%2C%20saya%20punya%20pesanan%20(${orderId})%20dan%20ingin%20bayar%20manual%20via%20QRIS.`}
+                                    href={isDokuOrder ? sandboxPaymentUrl || "#" : `https://wa.me/6281936109076?text=Halo%20Admin%2C%20saya%20punya%20pesanan%20(${orderId})%20dan%20ingin%20bayar%20manual%20via%20QRIS.`}
                                     target="_blank" rel="noopener noreferrer"
                                     style={{
                                         display: "inline-flex", alignItems: "center", gap: 8, justifyContent: "center",
@@ -882,7 +939,7 @@ export default function OrderStatusPage() {
                                     <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor">
                                         <path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347zM12 2C6.477 2 2 6.477 2 12c0 1.821.486 3.53 1.337 5.006L2.001 22l5.13-1.322A9.956 9.956 0 0012 22c5.523 0 10-4.477 10-10S17.523 2 12 2z" />
                                     </svg>
-                                    Bayar via QRIS (WhatsApp)
+                                    {isDokuOrder ? "Lanjutkan pembayaran DOKU" : "Bayar via QRIS (WhatsApp)"}
                                 </a>
                             </div>
                         </div>

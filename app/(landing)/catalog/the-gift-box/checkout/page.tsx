@@ -231,12 +231,14 @@ export default function GiftBoxCheckoutWizardPage() {
         category: "instant" | "sameday" | "nextday" | "regular";
         price: number;
         etd: string;
+        quote?: string;
         description?: string;
     }
 
     const [courierOptions, setCourierOptions] = useState<CourierRateOption[]>([]);
     const [selectedCourierCode, setSelectedCourierCode] = useState<string>("");
     const selectedCourierCodeRef = useRef("");
+    const dokuCheckoutIdRef = useRef<string | null>(null);
     const [selectedCourier, setSelectedCourier] = useState<CourierRateOption | null>(null);
     const [loadingRates, setLoadingRates] = useState(false);
 
@@ -333,6 +335,8 @@ export default function GiftBoxCheckoutWizardPage() {
                 destination_province: shippingDetails.province,
                 destination_city: shippingDetails.city,
                 items_value: currentBoxPrice,
+                product_id: `unbox_${selectedDigital}`,
+                box_type: selectedBoxType,
             }),
             })
             .then((res) => res.json())
@@ -366,7 +370,8 @@ export default function GiftBoxCheckoutWizardPage() {
             window.clearTimeout(timer);
             controller.abort();
         };
-    }, [currentStep, shippingDetails.province, shippingDetails.city, shippingDetails.postalCode, currentBoxPrice]);
+    }, [currentStep, shippingDetails.province, shippingDetails.city, shippingDetails.postalCode,
+        currentBoxPrice, selectedDigital, selectedBoxType]);
 
     useEffect(() => {
         // Baca boxType dan digital dari URL query param
@@ -537,6 +542,10 @@ export default function GiftBoxCheckoutWizardPage() {
     };
 
     const handleCheckoutPayment = async () => {
+        if (process.env.NEXT_PUBLIC_CHECKOUT_PROVIDER === "doku-sandbox") {
+            alert("The Gift Box fisik belum tersedia di DOKU sandbox. Coba gift digital dahulu.");
+            return;
+        }
         setIsLoading(true);
         try {
             // Pre-check stock availability
@@ -551,6 +560,44 @@ export default function GiftBoxCheckoutWizardPage() {
                 }
             } catch (e) {
                 console.warn("Stock pre-check bypassed:", e);
+            }
+
+            if (process.env.NEXT_PUBLIC_CHECKOUT_PROVIDER === "doku") {
+                if (!selectedCourier?.quote) {
+                    throw new Error("Ongkir perlu dihitung ulang. Kembali ke langkah alamat dan pilih kurir lagi.");
+                }
+                const checkoutId = dokuCheckoutIdRef.current ?? crypto.randomUUID();
+                dokuCheckoutIdRef.current = checkoutId;
+                const res = await fetch("/api/doku", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({
+                        action: "checkout", idempotency_key: checkoutId,
+                        items: [{ id: `unbox_${selectedDigital}`, quantity: 1 }],
+                        customer: { name: customerDetails.senderName,
+                            email: customerDetails.email, phone: customerDetails.whatsapp },
+                        shipping: { quote: selectedCourier.quote,
+                            recipient_name: shippingDetails.recipientName,
+                            recipient_phone: shippingDetails.recipientPhone,
+                            address: shippingDetails.address, village: shippingDetails.village,
+                            district: shippingDetails.district, city: shippingDetails.city,
+                            province: shippingDetails.province,
+                            postal_code: shippingDetails.postalCode },
+                    }),
+                });
+                const data = await res.json();
+                if (!res.ok || !data.invoice || !data.payment_url) {
+                    if (res.status === 409) dokuCheckoutIdRef.current = null;
+                    throw new Error(data.error || "Checkout DOKU belum tersedia.");
+                }
+                rememberMetaCheckout(data.invoice, totalAmount, [selectedDigital]);
+                posthog.capture("unbox_payment_submitted", {
+                    order_id: data.invoice, total: totalAmount,
+                    digital_product: selectedDigital,
+                });
+                window.sessionStorage.setItem("fya_doku_last_invoice", data.invoice);
+                window.location.assign(data.payment_url);
+                return;
             }
 
             const orderId = `ORDER-UNBOX-${Date.now()}`;
@@ -623,7 +670,7 @@ export default function GiftBoxCheckoutWizardPage() {
             }
         } catch (error) {
             console.error("Checkout system error:", error);
-            alert("Terjadi kesalahan sistem. Silakan coba lagi.");
+            alert(error instanceof Error ? error.message : "Terjadi kesalahan sistem. Silakan coba lagi.");
             setIsLoading(false);
         }
     };

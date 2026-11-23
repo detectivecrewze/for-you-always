@@ -29,6 +29,7 @@ export default function CartCheckoutModal({ onClose, directItem }: CartCheckoutM
     });
     const initialCheckoutRef = useRef({ items, cartTotal, source: directItem ? "direct_checkout" : "cart" });
     const closeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+    const sandboxCheckoutIdRef = useRef<string | null>(null);
     const onCloseRef = useRef(onClose);
 
     useEffect(() => {
@@ -37,7 +38,7 @@ export default function CartCheckoutModal({ onClose, directItem }: CartCheckoutM
 
     useEffect(() => {
         const initialCheckout = initialCheckoutRef.current;
-        if (initialCheckout.items.length > 0) {
+        if (initialCheckout.items.length > 0 && process.env.NEXT_PUBLIC_CHECKOUT_PROVIDER !== "doku-sandbox") {
             trackInitiateCheckout(initialCheckout.items, initialCheckout.cartTotal);
             void import("posthog-js").then(({ default: posthog }) => posthog.capture("checkout_started", {
                 product_ids: initialCheckout.items.map((item) => item.id),
@@ -89,6 +90,51 @@ export default function CartCheckoutModal({ onClose, directItem }: CartCheckoutM
     const handleCheckout = async () => {
         setIsLoading(true);
         try {
+            const dokuProvider = process.env.NEXT_PUBLIC_CHECKOUT_PROVIDER;
+            if (dokuProvider === "doku-sandbox" || dokuProvider === "doku") {
+                const checkoutId = sandboxCheckoutIdRef.current ?? crypto.randomUUID();
+                sandboxCheckoutIdRef.current = checkoutId;
+                const res = await fetch(dokuProvider === "doku" ? "/api/doku" : "/api/doku-sandbox", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({
+                        action: "checkout",
+                        idempotency_key: checkoutId,
+                        items: items.map(item => ({
+                            id: item.fulfillmentMode === "done_for_you" ? `${item.id}_dfy` : item.isThreeSlot ? `${item.id}_3slot` : item.id,
+                            quantity: 1,
+                        })),
+                        customer: {
+                            name: customerDetails.firstName,
+                            email: customerDetails.email,
+                            phone: customerDetails.phone,
+                        },
+                    }),
+                });
+                const data = await res.json();
+                if (!res.ok || !data.invoice || !data.payment_url) {
+                    if (res.status === 409) sandboxCheckoutIdRef.current = null;
+                    throw new Error(data.error || "Checkout DOKU belum tersedia.");
+                }
+                const invoice = data.invoice as string;
+                if (dokuProvider === "doku") {
+                    rememberMetaCheckout(invoice, cartTotal, items.map(item => item.id));
+                    posthog.capture("payment_submitted", {
+                        order_id: invoice, total: cartTotal, price: cartTotal,
+                        item_count: items.length, products: items.map(item => item.title),
+                        product_ids: items.map(item => item.id),
+                        product_id: items.length === 1 ? items[0].id : undefined,
+                        currency: "IDR", source: directItem ? "direct_checkout" : "cart",
+                        fulfillment_mode: items.length === 1
+                            ? (items[0].fulfillmentMode || "self_service") : "mixed",
+                    });
+                }
+                if (!directItem) clearCart();
+                window.sessionStorage.setItem(dokuProvider === "doku"
+                    ? "fya_doku_last_invoice" : "fya_doku_sandbox_last_invoice", invoice);
+                window.location.assign(data.payment_url);
+                return;
+            }
             const orderId = items.length === 1
                 ? `ORDER-${items[0].id.toUpperCase()}-${Date.now()}`
                 : `ORDER-BUNDLE-${Date.now()}`;
@@ -140,7 +186,7 @@ export default function CartCheckoutModal({ onClose, directItem }: CartCheckoutM
             }
         } catch (error) {
             console.error("Checkout system error:", error);
-            alert("Terjadi kesalahan sistem. Coba lagi.");
+            alert(error instanceof Error ? error.message : "Terjadi kesalahan sistem. Coba lagi.");
             setIsLoading(false);
         }
     };
@@ -255,7 +301,7 @@ export default function CartCheckoutModal({ onClose, directItem }: CartCheckoutM
                             {[
                                 { label: "Nama Panggilan", type: "text", key: "firstName", placeholder: "Contoh: Budi", icon: "M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" },
                                 { label: "Email Kamu", type: "email", key: "email", placeholder: "Akses akan dikirim ke sini", icon: "M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" },
-                                { label: "Nomor WhatsApp", type: "tel", key: "phone", placeholder: "Contoh: 08123456789", icon: "M12 18h.01M8 21h8a2 2 0 002-2V5a2 2 0 00-2-2H8a2 2 0 00-2 2v14a2 2 0 002 2z" },
+                                { label: "Nomor WhatsApp", type: "tel", key: "phone", placeholder: "Contoh: 08123456789 / +60123456789", icon: "M12 18h.01M8 21h8a2 2 0 002-2V5a2 2 0 00-2-2H8a2 2 0 00-2 2v14a2 2 0 002 2z" },
                             ].map(field => (
                                 <div key={field.key} style={{ display: "flex", flexDirection: "column", gap: 7 }}>
                                     <label style={{ fontSize: 11, fontWeight: 700, letterSpacing: "0.1em", color: "#8b7e75", textTransform: "uppercase", display: "flex", alignItems: "center", gap: 8, fontFamily: "var(--font-sans)" }}>

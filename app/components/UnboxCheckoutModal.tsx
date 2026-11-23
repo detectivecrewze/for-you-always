@@ -102,6 +102,14 @@ export default function UnboxCheckoutModal({ onClose, initialDigitalProduct = "l
     };
 
     const handleCheckout = async () => {
+        if (process.env.NEXT_PUBLIC_CHECKOUT_PROVIDER === "doku-sandbox") {
+            alert("The Gift Box fisik belum tersedia di DOKU sandbox. Coba gift digital dahulu.");
+            return;
+        }
+        if (process.env.NEXT_PUBLIC_CHECKOUT_PROVIDER === "doku") {
+            window.location.assign(`/catalog/the-gift-box/checkout?boxType=kraft&digital=${encodeURIComponent(selectedDigital)}`);
+            return;
+        }
         setIsLoading(true);
         try {
             const orderId = `ORDER-UNBOX-${Date.now()}`;

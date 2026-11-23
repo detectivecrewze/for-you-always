@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getShippingRate, isJabodetabek } from "@/lib/indonesiaShipping";
+import { createHmac } from "node:crypto";
 
 export const dynamic = "force-dynamic";
 
@@ -7,6 +8,10 @@ const BITESHIP_API_KEY = process.env.BITESHIP_API_KEY;
 const DEFAULT_ORIGIN_POSTAL = process.env.BITESHIP_ORIGIN_POSTAL_CODE || "16820";
 const DEFAULT_ORIGIN_LAT = process.env.BITESHIP_ORIGIN_LATITUDE || "-6.364016";
 const DEFAULT_ORIGIN_LNG = process.env.BITESHIP_ORIGIN_LONGITUDE || "106.970905";
+const BOX_PRICES: Record<string, Record<string, number>> = {
+    kraft: { loves: 90000, birthday: 85000, letter: 80000, voices: 80000 },
+    hardbox: { loves: 150000, birthday: 140000, letter: 130000, voices: 130000 },
+};
 
 export interface CourierOption {
     courier_name: string;
@@ -17,6 +22,7 @@ export interface CourierOption {
     price: number;
     etd: string;
     description?: string;
+    quote?: string;
 }
 
 interface BiteshipPricing {
@@ -40,7 +46,38 @@ export async function POST(req: NextRequest) {
             destination_province,
             destination_city,
             items_value = 150000,
+            product_id,
+            box_type,
         } = body;
+        const dokuLive = process.env.NEXT_PUBLIC_CHECKOUT_PROVIDER === "doku";
+        const baseProduct = typeof product_id === "string" && /^unbox_(loves|birthday|letter|voices)$/.test(product_id)
+            ? product_id.slice(6) : "";
+        const boxPrice = BOX_PRICES[box_type]?.[baseProduct];
+        if (dokuLive && (!boxPrice || !process.env.SHIPPING_QUOTE_SECRET ||
+            process.env.SHIPPING_QUOTE_SECRET.length < 32 ||
+            !/^\d{5}$/.test(String(destination_postal_code || "")) ||
+            typeof destination_city !== "string" || !destination_city.trim() ||
+            typeof destination_province !== "string" || !destination_province.trim())) {
+            return NextResponse.json({ success: false, error: "Ongkir DOKU belum siap. Coba lagi nanti.", options: [] },
+                { status: 503 });
+        }
+        const signedOptions = (options: CourierOption[]): CourierOption[] => {
+            if (!dokuLive) return options;
+            return options.filter(option => Number.isSafeInteger(option.price) && option.price >= 0 &&
+                option.price <= 200000 && Boolean(option.service_name)).map(option => {
+                const claims = {
+                    product_id, box_type, box_price: boxPrice,
+                    city: destination_city, province: destination_province,
+                    postal_code: String(destination_postal_code),
+                    shipping_cost: option.price, courier: option.service_name,
+                    estimate: option.etd, expires: Math.floor(Date.now() / 1000) + 600,
+                };
+                const payload = Buffer.from(JSON.stringify(claims)).toString("base64url");
+                const mac = createHmac("sha256", process.env.SHIPPING_QUOTE_SECRET!)
+                    .update(payload).digest("base64url");
+                return { ...option, quote: `${payload}.${mac}` };
+            });
+        };
 
         // Strict Jabodetabek Validation for Physical Gift Box Shipping
         if (destination_city && !isJabodetabek(destination_city, destination_province)) {
@@ -75,7 +112,7 @@ export async function POST(req: NextRequest) {
                             {
                                 name: "The Gift Box",
                                 description: "Hampers Kado Fisik & Kartu QR",
-                                value: items_value,
+                                value: dokuLive ? boxPrice : items_value,
                                 length: 20,
                                 width: 20,
                                 height: 10,
@@ -161,7 +198,7 @@ export async function POST(req: NextRequest) {
                         return NextResponse.json({
                             success: true,
                             source: "biteship_live",
-                            options: mappedOptions,
+                            options: signedOptions(mappedOptions),
                         });
                     }
                 }
@@ -188,7 +225,7 @@ export async function POST(req: NextRequest) {
         return NextResponse.json({
             success: true,
             source: "local_matrix",
-            options: fallbackOptions,
+            options: signedOptions(fallbackOptions),
         });
     } catch (error) {
         console.error("Failed to calculate shipping rates:", error);
