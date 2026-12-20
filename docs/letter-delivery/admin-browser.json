@@ -1,0 +1,8 @@
+{
+  "passed": true,
+  "checks": [
+    "Anonymous and Perantara paid service visible",
+    "paid WA template contains no second payment request",
+    "service stays in digital orders"
+  ]
+}

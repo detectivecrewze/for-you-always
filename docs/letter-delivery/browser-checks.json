@@ -1,0 +1,24 @@
+{
+  "checks": [
+    "Letter DFY checkbox starts empty; options collapsed",
+    "enabled service requires mode selection",
+    "Anonymous review item + service = Rp45.000",
+    "unchecking removes fee and service selection",
+    "Perantara has the same Rp10.000 fee",
+    "paid status shows prepaid service and safe WA intake",
+    "Self Edit checkout has no delivery add-on",
+    "checkout fits width 320",
+    "checkout fits width 390",
+    "checkout fits width 428",
+    "checkout fits width 768",
+    "demo popup stays on Classic Wax Seal",
+    "demo popup stays on Vintage Airmail",
+    "demo popup stays on Ribbon & Seal",
+    "demo popup stays on Vintage",
+    "Ribbon repeated popup and mobile layout",
+    "two DFY letters blocked without removing cart items",
+    "single Letter DFY cart offers the same add-on",
+    "other DFY products have no Letter service add-on"
+  ],
+  "errors": []
+}

@@ -1,5 +1,5 @@
 // Local-only adapter: the DOKU test token stays on the Next.js server.
-const SANDBOX_ORIGIN = "https://fya-doku-sandbox.aldoramadhan16.workers.dev";
+const SANDBOX_ORIGIN = process.env.DOKU_SANDBOX_ORIGIN || "https://fya-doku-sandbox.aldoramadhan16.workers.dev";
 const INVOICE_PATTERN = /^(?:FYASB[0-9A-F]{24}|ORDER-[A-Z]{3,8}-[0-9]{13}[0-9A-F]{3})$/;
 
 function disabled() {

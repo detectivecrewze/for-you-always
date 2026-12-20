@@ -4,6 +4,7 @@ import React, { useCallback, useEffect, useRef, useState } from "react";
 import Navbar from "../../components/Navbar";
 import Link from "next/link";
 import { trackMetaPurchase } from "@/lib/pixel";
+import {readLetterDelivery,deliveryWhatsAppText,type LetterDelivery} from "@/lib/letter-delivery";
 
 // ── Product metadata (mirrors gateway) ───────────────────────────────────
 const PRODUCT_META: Record<string, { name: string; icon: React.ReactNode; color: string; desc: string }> = {
@@ -189,6 +190,7 @@ export default function OrderStatusPage() {
     const [searchInput, setSearchInput] = useState("");
     const [magicLinks, setMagicLinks] = useState<MagicLinks | null>(null);
     const [productId, setProductId] = useState<string>("");
+    const [letterDelivery, setLetterDelivery] = useState<LetterDelivery | null>(null);
     const [sandboxEmailStatus, setSandboxEmailStatus] = useState<string | null>(null);
     const [sandboxComplete, setSandboxComplete] = useState(false);
     const [sandboxPaymentUrl, setSandboxPaymentUrl] = useState<string | null>(null);
@@ -223,8 +225,8 @@ export default function OrderStatusPage() {
         if (!quiet) setStatus("loading");
         setOrderId(id);
         try {
-            const isSandbox = /^FYASB[0-9A-F]{24}$/.test(id);
-            const isDokuLive = /^(?:FYADK[0-9A-F]{24}|ORDER-[A-Z]{3,8}-[0-9]{13}[0-9A-F]{3})$/.test(id);
+            const isSandbox = /^FYASB[0-9A-F]{24}$/.test(id) || (process.env.NEXT_PUBLIC_CHECKOUT_PROVIDER === "doku-sandbox" && /^ORDER-[A-Z]{3,8}-[0-9]{13}[0-9A-F]{3}$/.test(id));
+            const isDokuLive = !isSandbox && /^(?:FYADK[0-9A-F]{24}|ORDER-[A-Z]{3,8}-[0-9]{13}[0-9A-F]{3})$/.test(id);
             const isDoku = isSandbox || isDokuLive;
             const gatewayUrl = process.env.NEXT_PUBLIC_PAYMENT_GATEWAY_URL || "https://pakasir-gateway.aldoramadhan16.workers.dev";
             const res = await fetch(isDoku
@@ -246,11 +248,13 @@ export default function OrderStatusPage() {
             }
 
             if (!res.ok || raw.error) {
+                setLetterDelivery(null);
                 setStatus("error");
                 return;
             }
 
             const fulfillment = raw.fulfillment;
+            setLetterDelivery(isDoku ? readLetterDelivery(raw.items,raw.status) : null);
             const fulfillmentItems = isDoku
                 ? fulfillment?.items || (fulfillment?.product_id ? [fulfillment] : []) : [];
             const sandboxLinks = Object.fromEntries(fulfillmentItems
@@ -376,7 +380,7 @@ export default function OrderStatusPage() {
         return null;
     };
 
-    const isSandboxOrder = Boolean(orderId?.startsWith("FYASB"));
+    const isSandboxOrder = Boolean(orderId?.startsWith("FYASB")) || (process.env.NEXT_PUBLIC_CHECKOUT_PROVIDER === "doku-sandbox" && Boolean(orderId?.startsWith("ORDER-")));
     const isDokuOrder = isSandboxOrder || Boolean(orderId && /^(?:FYADK[0-9A-F]{24}|ORDER-[A-Z]{3,8}-[0-9]{13}[0-9A-F]{3})$/.test(orderId));
     const productCount = isDokuOrder ? productId.split(",").filter(Boolean).length : magicLinks && typeof magicLinks === "object"
         ? Object.keys(magicLinks).length
@@ -392,7 +396,7 @@ export default function OrderStatusPage() {
     const doneForYouMeta = PRODUCT_META[doneForYouProductKey];
     const doneForYouProductName = doneForYouMeta?.name || "Kado Digital";
     const doneForYouWhatsAppUrl = orderId
-        ? `https://wa.me/6281936109076?text=${encodeURIComponent(`Halo For You, Always. Saya sudah membayar layanan Terima Jadi untuk ${doneForYouProductName}. Order ID: ${orderId}. Saya siap mengirim bahan yang diperlukan.`)}`
+        ? `https://wa.me/6281936109076?text=${encodeURIComponent(`Halo For You, Always. Saya sudah membayar layanan Terima Jadi untuk ${doneForYouProductName}. Order ID: ${orderId}. Saya siap mengirim bahan yang diperlukan.${deliveryWhatsAppText(letterDelivery)}`)}`
         : "https://wa.me/6281936109076";
 
     return (
@@ -499,6 +503,10 @@ export default function OrderStatusPage() {
                                 <div style={{ width: "100%", marginBottom: 32, padding: "22px", borderRadius: 18, border: "1px solid rgba(139,29,44,.2)", background: "linear-gradient(145deg, rgba(139,29,44,.08), #fff)", fontFamily: "var(--font-sans)", textAlign: "left" }}>
                                     <span style={{ display: "inline-block", marginBottom: 8, padding: "3px 9px", borderRadius: 99, background: "#8b1d2c", color: "#fff", fontSize: 9, fontWeight: 800, letterSpacing: ".1em" }}>TERIMA JADI</span>
                                     <h2 style={{ margin: "0 0 7px", color: "#382a24", fontFamily: "var(--font-display)", fontSize: 24 }}>{doneForYouProductName}</h2>
+                                    {letterDelivery?.paid && <div style={{padding:14,margin:"12px 0",borderRadius:12,background:"#fff",border:"1px solid #e0d4cc",fontSize:13,lineHeight:1.7,color:"#59483f"}}>
+                                        <strong>Jasa kirim {letterDelivery.label} · Rp10.000 sudah lunas</strong><br />
+                                        Lengkapi kanal/kontak penerima{letterDelivery.mode === "courier" ? ", nama pengirim," : ""} dan jadwal melalui WhatsApp admin. Jadwal dikonfirmasi bersama admin; jika tidak dapat dilayani, pilih jadwal lain atau refund biaya jasa. Kamu tidak perlu membayar jasa ini lagi.
+                                    </div>}
                                     <p style={{ margin: "0 0 15px", color: "#74645c", fontSize: 12.5, lineHeight: 1.65 }}>Versi pertama selesai maksimal 1×24 jam setelah seluruh bahan lengkap. Layanan mencakup maksimal tiga kali revisi; waktu revisi berada di luar estimasi pengerjaan pertama.</p>
                                     <a href={doneForYouWhatsAppUrl} target="_blank" rel="noopener noreferrer" style={{ minHeight: 46, display: "inline-flex", alignItems: "center", justifyContent: "center", gap: 8, width: "100%", borderRadius: 999, background: "#1f7a4d", color: "#fff", textDecoration: "none", fontSize: 12, fontWeight: 800, letterSpacing: ".04em" }}>
                                         Kirim Bahan via WhatsApp

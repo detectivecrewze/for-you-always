@@ -1,9 +1,11 @@
 "use client";
 
 import React, { useCallback, useEffect, useRef, useState } from "react";
+import {useRouter} from "next/navigation";
 import { useCart, type CartItem } from "../context/CartContext";
 import posthog from 'posthog-js';
 import { rememberMetaCheckout, trackInitiateCheckout } from "@/lib/pixel";
+import {LETTER_DELIVERY_FEE, LETTER_DELIVERY_LABELS, type LetterDeliveryMode} from "@/lib/letter-delivery";
 
 interface CartCheckoutModalProps {
     onClose: () => void;
@@ -15,9 +17,17 @@ const getReviewItemTitle = (item: CartItem) => item.fulfillmentMode === "done_fo
     : item.title;
 
 export default function CartCheckoutModal({ onClose, directItem }: CartCheckoutModalProps) {
+    const router = useRouter();
     const { items: cartItems, cartTotal: cartContextTotal, clearCart } = useCart();
     const items = directItem ? [directItem] : cartItems;
-    const cartTotal = directItem ? directItem.numericPrice : cartContextTotal;
+    const baseTotal = directItem ? directItem.numericPrice : cartContextTotal;
+    const hasLetterDfy = items.some(item => item.id === "letter" && item.fulfillmentMode === "done_for_you");
+    const invalidLetterCart = hasLetterDfy && items.length !== 1;
+    const deliveryAvailable = hasLetterDfy && !invalidLetterCart && ["doku", "doku-sandbox"].includes(process.env.NEXT_PUBLIC_CHECKOUT_PROVIDER || "");
+    const [deliveryEnabled, setDeliveryEnabled] = useState(false);
+    const [deliveryMode, setDeliveryMode] = useState<LetterDeliveryMode | "">("");
+    const deliverySelected = deliveryAvailable && deliveryEnabled && deliveryMode !== "";
+    const cartTotal = baseTotal + (deliverySelected ? LETTER_DELIVERY_FEE : 0);
     const [step, setStep] = useState<"form" | "review">("form");
     const [isLoading, setIsLoading] = useState(false);
     const [customerDetails, setCustomerDetails] = useState({ firstName: "", email: "", phone: "" });
@@ -30,6 +40,7 @@ export default function CartCheckoutModal({ onClose, directItem }: CartCheckoutM
     const initialCheckoutRef = useRef({ items, cartTotal, source: directItem ? "direct_checkout" : "cart" });
     const closeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
     const sandboxCheckoutIdRef = useRef<string | null>(null);
+    const checkoutFingerprintRef = useRef<string | null>(null);
     const onCloseRef = useRef(onClose);
 
     useEffect(() => {
@@ -84,14 +95,27 @@ export default function CartCheckoutModal({ onClose, directItem }: CartCheckoutM
 
     const handleNext = (e: React.FormEvent) => {
         e.preventDefault();
+        if (invalidLetterCart || (deliveryAvailable && deliveryEnabled && !deliveryMode)) return;
         setStep("review");
     };
 
     const handleCheckout = async () => {
+        if (invalidLetterCart || (deliveryAvailable && deliveryEnabled && !deliveryMode)) return;
         setIsLoading(true);
         try {
             const dokuProvider = process.env.NEXT_PUBLIC_CHECKOUT_PROVIDER;
             if (dokuProvider === "doku-sandbox" || dokuProvider === "doku") {
+                const checkoutInput = {
+                    items: items.map(item => ({
+                        id: item.fulfillmentMode === "done_for_you" ? `${item.id}_dfy` : item.isThreeSlot ? `${item.id}_3slot` : item.id,
+                        quantity: 1,
+                        ...(deliverySelected && item.id === "letter" ? {delivery_mode: deliveryMode} : {}),
+                    })),
+                    customer: {name:customerDetails.firstName,email:customerDetails.email,phone:customerDetails.phone},
+                };
+                const fingerprint = JSON.stringify(checkoutInput);
+                if (checkoutFingerprintRef.current !== fingerprint) sandboxCheckoutIdRef.current = null;
+                checkoutFingerprintRef.current = fingerprint;
                 const checkoutId = sandboxCheckoutIdRef.current ?? crypto.randomUUID();
                 sandboxCheckoutIdRef.current = checkoutId;
                 const res = await fetch(dokuProvider === "doku" ? "/api/doku" : "/api/doku-sandbox", {
@@ -100,15 +124,7 @@ export default function CartCheckoutModal({ onClose, directItem }: CartCheckoutM
                     body: JSON.stringify({
                         action: "checkout",
                         idempotency_key: checkoutId,
-                        items: items.map(item => ({
-                            id: item.fulfillmentMode === "done_for_you" ? `${item.id}_dfy` : item.isThreeSlot ? `${item.id}_3slot` : item.id,
-                            quantity: 1,
-                        })),
-                        customer: {
-                            name: customerDetails.firstName,
-                            email: customerDetails.email,
-                            phone: customerDetails.phone,
-                        },
+                        ...checkoutInput,
                     }),
                 });
                 const data = await res.json();
@@ -117,6 +133,14 @@ export default function CartCheckoutModal({ onClose, directItem }: CartCheckoutM
                     throw new Error(data.error || "Checkout DOKU belum tersedia.");
                 }
                 const invoice = data.invoice as string;
+                if (data.status === "expired" || data.status === "refunded") {
+                    sandboxCheckoutIdRef.current = null;
+                    throw new Error("Invoice sebelumnya sudah tidak aktif. Klik bayar kembali untuk membuat pembayaran baru.");
+                }
+                if (data.status === "paid") {
+                    router.push(`/order-status?order_id=${encodeURIComponent(invoice)}`);
+                    return;
+                }
                 if (dokuProvider === "doku") {
                     rememberMetaCheckout(invoice, cartTotal, items.map(item => item.id));
                     posthog.capture("payment_submitted", {
@@ -297,6 +321,9 @@ export default function CartCheckoutModal({ onClose, directItem }: CartCheckoutM
                             </div>
                         )}
 
+                        {invalidLetterCart && <div role="alert" style={{padding:16, marginBottom:18, borderRadius:12, background:"#fff5f3", color:"#8b1d2c",fontSize:13,lineHeight:1.6}}>
+                            Letter Terima Jadi dibeli satu per checkout. Gunakan tombol Pesan pada <a href="/catalog/letter" style={{color:"inherit",fontWeight:700}}>halaman Letter</a>, lalu pilih Terima Jadi untuk membelinya terpisah. Isi keranjangmu tetap tersimpan.
+                        </div>}
                         <form onSubmit={handleNext} style={{ display: "flex", flexDirection: "column", gap: 18 }}>
                             {[
                                 { label: "Nama Panggilan", type: "text", key: "firstName", placeholder: "Contoh: Budi", icon: "M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" },
@@ -323,8 +350,24 @@ export default function CartCheckoutModal({ onClose, directItem }: CartCheckoutM
                                 </div>
                             ))}
 
+                            {deliveryAvailable && <fieldset style={{margin:0,padding:18,border:"1px solid #e0d4cc",borderRadius:16,background:"#faf7f2",fontFamily:"var(--font-sans)"}}>
+                                <legend style={{fontSize:11,fontWeight:700,color:"#74645c",padding:"0 6px"}}>OPSIONAL · LETTER TERIMA JADI</legend>
+                                <label style={{display:"flex",alignItems:"flex-start",gap:10,cursor:"pointer",fontSize:14,fontWeight:700,color:"#382a24",lineHeight:1.5}}>
+                                    <input type="checkbox" checked={deliveryEnabled} onChange={e=>{setDeliveryEnabled(e.target.checked); if(!e.target.checked)setDeliveryMode("");}} style={{accentColor:"#8b1d2c",width:18,height:18,flexShrink:0,marginTop:2}} />
+                                    Tambah jasa kirim Rp10.000
+                                </label>
+                                <p style={{fontSize:12,color:"#74645c",lineHeight:1.6,margin:"8px 0 0"}}>Tim kami mengirimkan link surat ke penerima. Tanpa tambahan ini, link final dikirim ke kamu untuk dibagikan sendiri.</p>
+                                {deliveryEnabled && <div style={{display:"grid",gap:10,marginTop:14}}>
+                                    {(["anonymous","courier"] as const).map(mode=><label key={mode} style={{display:"flex",alignItems:"flex-start",gap:10,padding:12,border:"1px solid #e0d4cc",borderRadius:10,background:deliveryMode===mode?"#fff2f3":"#fff",cursor:"pointer"}}>
+                                        <input type="radio" name="letter-delivery" value={mode} required checked={deliveryMode===mode} onChange={()=>setDeliveryMode(mode)} style={{accentColor:"#8b1d2c",marginTop:3}} />
+                                        <span style={{fontSize:13,color:"#382a24",lineHeight:1.5}}><strong>{LETTER_DELIVERY_LABELS[mode]}</strong><span style={{display:"block",fontSize:12,color:"#74645c"}}>{mode==="anonymous"?"Admin mengirim tanpa menyebut nama pengirim.":"Admin menyebut nama pengirim sesuai arahanmu."}</span></span>
+                                    </label>)}
+                                </div>}
+                                <p style={{fontSize:11,color:"#74645c",lineHeight:1.65,margin:"12px 0 0"}}>Kontak penerima dan jadwal dilengkapi lewat WhatsApp admin setelah bayar. Jadwal dikonfirmasi bersama admin. Jika tidak dapat dilayani, kamu bisa memilih jadwal lain atau refund biaya jasa Rp10.000.</p>
+                            </fieldset>}
                             <button
                                 type="submit"
+                                disabled={invalidLetterCart}
                                 style={{
                                     width: "100%", padding: "15px", marginTop: 8,
                                     borderRadius: 12, border: "none",
@@ -442,6 +485,9 @@ export default function CartCheckoutModal({ onClose, directItem }: CartCheckoutM
                                     ))}
                                 </div>
 
+                                {deliverySelected && <div style={{display:"flex",justifyContent:"space-between",gap:12,marginTop:12,color:"#8b1d2c",fontSize:12,lineHeight:1.5,fontFamily:"var(--font-sans)"}}>
+                                    <span>Jasa kirim {LETTER_DELIVERY_LABELS[deliveryMode]}</span><strong style={{whiteSpace:"nowrap"}}>Rp 10.000</strong>
+                                </div>}
                                 {/* Total */}
                                 <div style={{
                                     display: "flex", justifyContent: "space-between", alignItems: "baseline",

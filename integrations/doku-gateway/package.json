@@ -1,0 +1,12 @@
+{
+  "name": "fya-doku-letter-delivery",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test tests/*.test.mjs",
+    "build": "esbuild src/index.mjs --bundle --format=esm --outfile=dist/index.mjs && esbuild sandbox-src/index.mjs --bundle --format=esm --outfile=dist/sandbox.mjs"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2"
+  }
+}

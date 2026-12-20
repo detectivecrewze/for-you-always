@@ -5,6 +5,7 @@ export const dynamic = "force-dynamic";
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
+import type {LetterDelivery} from "@/lib/letter-delivery";
 
 interface TrackingHistoryItem {
     updated_at?: string;
@@ -59,6 +60,7 @@ interface ParsedMeta {
 }
 
 interface OrderItem {
+    letter_delivery?: LetterDelivery | null;
     order_id: string;
     gross_amount: number;
     product_type: string;
@@ -752,6 +754,7 @@ export default function Dashboard() {
                 message = `Halo Kak ${custName}!\n\nTerima kasih sudah memesan *The Plan* di For you, Always. (Order ID: ${orderId}).\n\nSilakan isi form bahan kado melalui link berikut:\n👉 ${formLink}\n\nSetelah form dikirim, cerita, detail acara, foto, video, dan pilihan musik akan langsung masuk ke tim kami untuk dirangkai.`;
             } else if (isDoneForYou) {
                 message = `Halo Kak ${custName}!\n\nTerima kasih telah memesan layanan *Terima Jadi ${prodName}* di For you, Always. (Order ID: ${orderId}).\n\nPembayaran sudah kami terima. Silakan kirim seluruh bahan gift melalui chat ini agar tim kami dapat mulai mengerjakan. Versi pertama selesai maksimal 1x24 jam setelah bahan lengkap dan termasuk maksimal 3 kali revisi.`;
+                if (order.letter_delivery?.paid) message += `\n\nJasa kirim *${order.letter_delivery.label} Rp10.000 sudah lunas*. Silakan lengkapi kanal/kontak penerima${order.letter_delivery.mode === "courier" ? ", nama pengirim," : ""} dan jadwal pengiriman. Jadwal dikonfirmasi bersama admin. Jika tidak dapat dilayani, kakak dapat memilih jadwal lain atau refund biaya jasa.`;
             } else {
                 const magicLink = order.studio_link || order.magic_link || `https://for-you-always.my.id/order-status?order_id=${orderId}`;
                 message = `Halo Kak ${custName}! ✨\n\nTerima kasih telah memesan *${prodName}* di For you, Always. (Order ID: ${orderId}).\n\nBerikut link akses studio pembuatan kado kamu:\n👉 ${magicLink}\n\nKakak bisa langsung memasukkan foto, lagu, dan kata-kata puitis untuk pasangan lewat link di atas ya. Jika ada kendala, jangan ragu untuk chat kami di sini! 🤍`;
@@ -2559,6 +2562,10 @@ export default function Dashboard() {
                                                                 {getDigitalFormatName(order)}
                                                             </span>
                                                             {isDoneForYou && <span style={{ display: "block", width: "fit-content", marginTop: 5, padding: "2px 7px", borderRadius: 999, background: "#8b1d2c", color: "#fff", fontSize: 8.5, fontWeight: 800, letterSpacing: ".08em" }}>TERIMA JADI</span>}
+                                                            {order.letter_delivery && <div style={{marginTop:8,padding:10,borderRadius:9,background:"#faf3ed",fontSize:11,lineHeight:1.6,color:"#59483f",maxWidth:210}}>
+                                                                <strong>Jasa kirim {order.letter_delivery.label}</strong><br />Rp10.000 · {order.letter_delivery.paid ? "Lunas" : "Belum lunas"}
+                                                                {order.letter_delivery.paid && <span style={{display:"block",marginTop:4}}>Sudah termasuk checkout. Jangan tagih ulang; lengkapi kontak dan jadwal via chat. Refund jasa ditangani manual terpisah dari invoice.</span>}
+                                                            </div>}
                                                             {isDoneForYou && (
                                                                 <select value={order.customization_status || "pending_materials"} onChange={async (event) => {
                                                                     const value = event.target.value as OrderItem["customization_status"];

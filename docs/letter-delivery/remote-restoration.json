@@ -1,0 +1,14 @@
+[
+  {
+    "worker": "fya-doku-gateway",
+    "version": "92473824-4f91-4aab-a981-e50a3c01626f",
+    "database": "1fa17bf3-d594-442a-8c77-e7244b22c1a5",
+    "unchanged": true
+  },
+  {
+    "worker": "fya-doku-sandbox",
+    "version": "b40bd3b0-6909-4035-a6b6-173867044bd7",
+    "database": "69444104-9aaa-4d04-b19a-54103b9c977f",
+    "unchanged": true
+  }
+]

@@ -37,10 +37,10 @@ export const MEMORIA_THEME_SWATCHES = [
 ] as const satisfies readonly MemoriaThemeSwatch[];
 
 export const LETTER_DEMO_VARIANTS = [
-    { id: "classic-wax", label: "Classic Wax Seal", src: "https://letter.for-you-always.my.id/letter-test", subtitle: "Surat klasik dengan amplop dan segel wax" },
-    { id: "vintage-airmail", label: "Vintage Airmail", src: "https://letter.for-you-always.my.id/airmail/letter-test", subtitle: "Surat pos udara bernuansa vintage" },
-    { id: "ribbon-seal", label: "Ribbon & Seal", src: "https://letter.for-you-always.my.id/ribbon/letter-test", subtitle: "Surat elegan dengan pita dan segel" },
-    { id: "vintage", label: "Vintage", src: "https://letter.for-you-always.my.id/vintage/letter-test", subtitle: "Surat vintage dengan amplop interaktif" },
+    { id: "classic-wax", label: "Classic Wax Seal", src: "https://letter.for-you-always.my.id/fya-demo-classic", subtitle: "Surat klasik dengan amplop dan segel wax" },
+    { id: "vintage-airmail", label: "Vintage Airmail", src: "https://letter.for-you-always.my.id/airmail/fya-demo-airmail", subtitle: "Surat pos udara bernuansa vintage" },
+    { id: "ribbon-seal", label: "Ribbon & Seal", src: "https://letter.for-you-always.my.id/ribbon/fya-demo-ribbon", subtitle: "Surat elegan dengan pita dan segel" },
+    { id: "vintage", label: "Vintage", src: "https://letter.for-you-always.my.id/vintage/fya-demo-vintage", subtitle: "Surat vintage dengan amplop interaktif" },
 ] as const satisfies readonly DemoPreviewVariant[];
 
 export const VOICES_DEMO_VARIANTS = [

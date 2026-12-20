@@ -1,0 +1,15 @@
+{
+  "checks": [
+    "existing customer canonical link classic",
+    "existing customer canonical link airmail",
+    "existing customer canonical link ribbon",
+    "existing customer canonical link vintage",
+    "legacy Ribbon link still follows stored Vintage template",
+    "reserved demo classic needs no customer KV",
+    "reserved demo airmail needs no customer KV",
+    "reserved demo ribbon needs no customer KV",
+    "reserved demo vintage needs no customer KV"
+  ],
+  "errors": [],
+  "passed": true
+}

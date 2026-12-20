@@ -1,0 +1,12 @@
+{
+  "passed": true,
+  "checks": [
+    "changing service after failed checkout creates a new key",
+    "retrying same checkout retains its key"
+  ],
+  "modes": [
+    "anonymous",
+    "courier",
+    "courier"
+  ]
+}

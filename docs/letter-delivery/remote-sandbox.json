@@ -1,0 +1,122 @@
+{
+  "database": "73e27bbf-fc3c-4365-b639-06c7ee4960b7",
+  "baselineVersion": "b40bd3b0-6909-4035-a6b6-173867044bd7",
+  "provider": "DOKU sandbox invoices; paid state simulated via authenticated QA hook",
+  "generator": "fixture only",
+  "email": "captured only",
+  "orders": [
+    {
+      "mode": "none",
+      "invoice": "ORDER-LETTER-1797791833152F38",
+      "amount": 35000,
+      "status": "paid",
+      "delivery_service": null,
+      "fulfillment": {
+        "product_id": "letter_dfy",
+        "status": "ready",
+        "attempts": 1,
+        "studio_url": null,
+        "gift_url": null,
+        "email_status": "sent",
+        "email_attempts": 1
+      }
+    },
+    {
+      "mode": "anonymous",
+      "invoice": "ORDER-LETTER-1797791834252EA0",
+      "amount": 45000,
+      "status": "paid",
+      "delivery_service": {
+        "mode": "anonymous",
+        "label": "Anonymous",
+        "fee": 10000,
+        "paid": true
+      },
+      "fulfillment": {
+        "product_id": "letter_dfy",
+        "status": "ready",
+        "attempts": 1,
+        "studio_url": null,
+        "gift_url": null,
+        "email_status": "sent",
+        "email_attempts": 1
+      }
+    },
+    {
+      "mode": "courier",
+      "invoice": "ORDER-LETTER-1797791835189398",
+      "amount": 45000,
+      "status": "paid",
+      "delivery_service": {
+        "mode": "courier",
+        "label": "Perantara",
+        "fee": 10000,
+        "paid": true
+      },
+      "fulfillment": {
+        "product_id": "letter_dfy",
+        "status": "ready",
+        "attempts": 1,
+        "studio_url": null,
+        "gift_url": null,
+        "email_status": "sent",
+        "email_attempts": 1
+      }
+    }
+  ],
+  "qaVersion": "36517bd5-9e41-4a96-a95e-647a447cd768",
+  "captured": {
+    "orders": [
+      {
+        "invoice": "ORDER-LETTER-1797791833152F38",
+        "amount": 35000,
+        "status": "paid",
+        "items_json": "[{\"id\":\"letter_dfy\",\"name\":\"Letter (Terima Jadi)\",\"quantity\":1,\"price\":35000,\"gift_id_format\":2}]"
+      },
+      {
+        "invoice": "ORDER-LETTER-1797791834252EA0",
+        "amount": 45000,
+        "status": "paid",
+        "items_json": "[{\"id\":\"letter_dfy\",\"name\":\"Letter (Terima Jadi)\",\"quantity\":1,\"price\":35000,\"delivery_service\":{\"mode\":\"anonymous\",\"fee\":10000},\"gift_id_format\":2}]"
+      },
+      {
+        "invoice": "ORDER-LETTER-1797791835189398",
+        "amount": 45000,
+        "status": "paid",
+        "items_json": "[{\"id\":\"letter_dfy\",\"name\":\"Letter (Terima Jadi)\",\"quantity\":1,\"price\":35000,\"delivery_service\":{\"mode\":\"courier\",\"fee\":10000},\"gift_id_format\":2}]"
+      }
+    ],
+    "gifts": [
+      {
+        "project_id": "gift-sandbox-letter-1797791833152f38",
+        "calls": 1
+      },
+      {
+        "project_id": "gift-sandbox-letter-1797791834252ea0",
+        "calls": 1
+      },
+      {
+        "project_id": "gift-sandbox-letter-1797791835189398",
+        "calls": 1
+      }
+    ],
+    "emails": [
+      {
+        "id": "doku-sandbox-ORDER-LETTER-1797791833152F38-letter_dfy-access",
+        "html": "<!doctype html><html lang=\"id\"><head><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"></head>\n  <body style=\"margin:0;padding:0;background:#f6eee8;color:#342923;font-family:Arial,sans-serif\">\n    <div style=\"max-width:600px;margin:0 auto;padding:24px 12px 40px\">\n      <div style=\"background:#2c1920;border-radius:24px 24px 0 0;padding:25px 30px;color:#fff8f0\">\n        <span style=\"font-family:Georgia,serif;font-size:23px\">For you, Always.</span>\n        <span style=\"display:block;margin-top:9px;color:#eed3d3;font-size:11px;letter-spacing:2px;text-transform:uppercase\">Kado kecil, cerita besar</span>\n      </div>\n      <div style=\"background:#fffaf4;border:1px solid #ead9cf;border-top:0;border-radius:0 0 24px 24px;padding:32px 30px\">\n        <span style=\"display:inline-block;background:#e9f4e9;color:#28733a;padding:8px 12px;border-radius:999px;font-size:11px;font-weight:700;letter-spacing:1px\">✓ PEMBAYARAN BERHASIL</span>\n        <h1 style=\"margin:20px 0 12px;font-family:Georgia,serif;font-size:32px;line-height:1.2;font-weight:normal\">Pesananmu sudah kami terima.</h1>\n        <p style=\"margin:0 0 24px;color:#705f58;font-size:15px;line-height:1.7\">Halo QA Letter, terima kasih sudah mempercayakan momen ini kepada kami. Kirim bahan melalui tombol di bawah agar tim kami dapat mulai merangkai gift kamu.</p>\n        <div style=\"margin:0 0 12px;padding:22px;border:1px solid #e9d9cf;border-radius:18px;background:#fffdf9\">\n      <p style=\"margin:0 0 6px;color:#a33b4d;font-size:11px;font-weight:700;letter-spacing:2px;text-transform:uppercase\">Kado digital</p>\n      <h2 style=\"margin:0 0 18px;color:#342923;font-family:Georgia,serif;font-size:22px;font-weight:normal\">Letter (Terima Jadi)</h2>\n      <a href=\"https://wa.me/6281936109076?text=Halo%20For%20You%2C%20Always.%20Saya%20sudah%20membayar%20layanan%20Terima%20Jadi%20untuk%20letter.%20Order%20ID%3A%20ORDER-LETTER-1797791833152F38.%20Saya%20siap%20mengirim%20bahan%20yang%20diperlukan.\" style=\"display:inline-block;background:#ab3548;color:#fff;text-decoration:none;padding:14px 22px;border-radius:999px;font-size:14px;font-weight:700\">Kirim bahan via WhatsApp &rarr;</a>\n    </div>\n        <div style=\"margin:24px 0;padding:20px;border:1px dashed #d9bdb3;border-radius:16px;background:#fbf3ed\">\n          <p style=\"margin:0 0 12px;color:#a33b4d;font-size:11px;font-weight:700;letter-spacing:2px\">DETAIL PESANAN</p>\n          <p style=\"margin:0 0 8px;font-size:13px;color:#705f58\">Nomor pesanan<br><strong style=\"display:inline-block;margin-top:4px;color:#342923;overflow-wrap:anywhere\">ORDER-LETTER-1797791833152F38</strong></p>\n          <p style=\"margin:0;font-size:13px;color:#705f58\">Total pembayaran<br><strong style=\"display:inline-block;margin-top:4px;color:#342923\">Rp 35.000</strong></p>\n        </div>\n        <a href=\"https://fya-doku-sandbox.aldoramadhan16.workers.dev/?invoice=ORDER-LETTER-1797791833152F38\" style=\"display:inline-block;border:1px solid #ab3548;color:#9a3042;text-decoration:none;padding:13px 20px;border-radius:999px;font-size:14px;font-weight:700\">Lacak status pesanan &rarr;</a>\n        <p style=\"margin:16px 0 0;color:#8b7b73;font-size:12px;line-height:1.6\">Simpan email ini agar link Studio dan nomor pesanan mudah ditemukan kembali.</p>\n      </div>\n      <p style=\"margin:20px 16px;color:#8f7e76;font-size:11px;line-height:1.6;text-align:center\">For you, Always. · Dibuat dengan hati, untuk seseorang yang berarti.</p>\n    </div>\n  </body></html>",
+        "calls": 1
+      },
+      {
+        "id": "doku-sandbox-ORDER-LETTER-1797791834252EA0-letter_dfy-access",
+        "html": "<!doctype html><html lang=\"id\"><head><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"></head>\n  <body style=\"margin:0;padding:0;background:#f6eee8;color:#342923;font-family:Arial,sans-serif\">\n    <div style=\"max-width:600px;margin:0 auto;padding:24px 12px 40px\">\n      <div style=\"background:#2c1920;border-radius:24px 24px 0 0;padding:25px 30px;color:#fff8f0\">\n        <span style=\"font-family:Georgia,serif;font-size:23px\">For you, Always.</span>\n        <span style=\"display:block;margin-top:9px;color:#eed3d3;font-size:11px;letter-spacing:2px;text-transform:uppercase\">Kado kecil, cerita besar</span>\n      </div>\n      <div style=\"background:#fffaf4;border:1px solid #ead9cf;border-top:0;border-radius:0 0 24px 24px;padding:32px 30px\">\n        <span style=\"display:inline-block;background:#e9f4e9;color:#28733a;padding:8px 12px;border-radius:999px;font-size:11px;font-weight:700;letter-spacing:1px\">✓ PEMBAYARAN BERHASIL</span>\n        <h1 style=\"margin:20px 0 12px;font-family:Georgia,serif;font-size:32px;line-height:1.2;font-weight:normal\">Pesananmu sudah kami terima.</h1>\n        <p style=\"margin:0 0 24px;color:#705f58;font-size:15px;line-height:1.7\">Halo QA Letter, terima kasih sudah mempercayakan momen ini kepada kami. Kirim bahan melalui tombol di bawah agar tim kami dapat mulai merangkai gift kamu.</p>\n        <div style=\"margin:0 0 12px;padding:22px;border:1px solid #e9d9cf;border-radius:18px;background:#fffdf9\">\n      <p style=\"margin:0 0 6px;color:#a33b4d;font-size:11px;font-weight:700;letter-spacing:2px;text-transform:uppercase\">Kado digital</p>\n      <h2 style=\"margin:0 0 18px;color:#342923;font-family:Georgia,serif;font-size:22px;font-weight:normal\">Letter (Terima Jadi)</h2>\n      <p style=\"font-size:14px;line-height:1.6\">Jasa kirim Anonymous — Rp10.000 sudah lunas. Lengkapi kontak penerima dan jadwal melalui WhatsApp admin. Jika jadwal tidak dapat dilayani, pilih jadwal lain atau refund biaya jasa.</p>\n      <a href=\"https://wa.me/6281936109076?text=Halo%20For%20You%2C%20Always.%20Saya%20sudah%20membayar%20layanan%20Terima%20Jadi%20untuk%20letter.%20Order%20ID%3A%20ORDER-LETTER-1797791834252EA0.%20Saya%20siap%20mengirim%20bahan%20yang%20diperlukan.%20Jasa%20kirim%20Anonymous%20Rp10.000%20sudah%20termasuk%20pembayaran%20(lunas).%20Saya%20akan%20melengkapi%20kanal%2Fkontak%20penerima%2C%20dan%20jadwal%20pengiriman%20melalui%20chat%20ini.%20Jadwal%20dikonfirmasi%20bersama%20admin.\" style=\"display:inline-block;background:#ab3548;color:#fff;text-decoration:none;padding:14px 22px;border-radius:999px;font-size:14px;font-weight:700\">Kirim bahan via WhatsApp &rarr;</a>\n    </div>\n        <div style=\"margin:24px 0;padding:20px;border:1px dashed #d9bdb3;border-radius:16px;background:#fbf3ed\">\n          <p style=\"margin:0 0 12px;color:#a33b4d;font-size:11px;font-weight:700;letter-spacing:2px\">DETAIL PESANAN</p>\n          <p style=\"margin:0 0 8px;font-size:13px;color:#705f58\">Nomor pesanan<br><strong style=\"display:inline-block;margin-top:4px;color:#342923;overflow-wrap:anywhere\">ORDER-LETTER-1797791834252EA0</strong></p>\n          <p style=\"margin:0;font-size:13px;color:#705f58\">Total pembayaran<br><strong style=\"display:inline-block;margin-top:4px;color:#342923\">Rp 45.000</strong></p>\n        </div>\n        <a href=\"https://fya-doku-sandbox.aldoramadhan16.workers.dev/?invoice=ORDER-LETTER-1797791834252EA0\" style=\"display:inline-block;border:1px solid #ab3548;color:#9a3042;text-decoration:none;padding:13px 20px;border-radius:999px;font-size:14px;font-weight:700\">Lacak status pesanan &rarr;</a>\n        <p style=\"margin:16px 0 0;color:#8b7b73;font-size:12px;line-height:1.6\">Simpan email ini agar link Studio dan nomor pesanan mudah ditemukan kembali.</p>\n      </div>\n      <p style=\"margin:20px 16px;color:#8f7e76;font-size:11px;line-height:1.6;text-align:center\">For you, Always. · Dibuat dengan hati, untuk seseorang yang berarti.</p>\n    </div>\n  </body></html>",
+        "calls": 1
+      },
+      {
+        "id": "doku-sandbox-ORDER-LETTER-1797791835189398-letter_dfy-access",
+        "html": "<!doctype html><html lang=\"id\"><head><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"></head>\n  <body style=\"margin:0;padding:0;background:#f6eee8;color:#342923;font-family:Arial,sans-serif\">\n    <div style=\"max-width:600px;margin:0 auto;padding:24px 12px 40px\">\n      <div style=\"background:#2c1920;border-radius:24px 24px 0 0;padding:25px 30px;color:#fff8f0\">\n        <span style=\"font-family:Georgia,serif;font-size:23px\">For you, Always.</span>\n        <span style=\"display:block;margin-top:9px;color:#eed3d3;font-size:11px;letter-spacing:2px;text-transform:uppercase\">Kado kecil, cerita besar</span>\n      </div>\n      <div style=\"background:#fffaf4;border:1px solid #ead9cf;border-top:0;border-radius:0 0 24px 24px;padding:32px 30px\">\n        <span style=\"display:inline-block;background:#e9f4e9;color:#28733a;padding:8px 12px;border-radius:999px;font-size:11px;font-weight:700;letter-spacing:1px\">✓ PEMBAYARAN BERHASIL</span>\n        <h1 style=\"margin:20px 0 12px;font-family:Georgia,serif;font-size:32px;line-height:1.2;font-weight:normal\">Pesananmu sudah kami terima.</h1>\n        <p style=\"margin:0 0 24px;color:#705f58;font-size:15px;line-height:1.7\">Halo QA Letter, terima kasih sudah mempercayakan momen ini kepada kami. Kirim bahan melalui tombol di bawah agar tim kami dapat mulai merangkai gift kamu.</p>\n        <div style=\"margin:0 0 12px;padding:22px;border:1px solid #e9d9cf;border-radius:18px;background:#fffdf9\">\n      <p style=\"margin:0 0 6px;color:#a33b4d;font-size:11px;font-weight:700;letter-spacing:2px;text-transform:uppercase\">Kado digital</p>\n      <h2 style=\"margin:0 0 18px;color:#342923;font-family:Georgia,serif;font-size:22px;font-weight:normal\">Letter (Terima Jadi)</h2>\n      <p style=\"font-size:14px;line-height:1.6\">Jasa kirim Perantara — Rp10.000 sudah lunas. Lengkapi kontak penerima dan jadwal melalui WhatsApp admin. Jika jadwal tidak dapat dilayani, pilih jadwal lain atau refund biaya jasa.</p>\n      <a href=\"https://wa.me/6281936109076?text=Halo%20For%20You%2C%20Always.%20Saya%20sudah%20membayar%20layanan%20Terima%20Jadi%20untuk%20letter.%20Order%20ID%3A%20ORDER-LETTER-1797791835189398.%20Saya%20siap%20mengirim%20bahan%20yang%20diperlukan.%20Jasa%20kirim%20Perantara%20Rp10.000%20sudah%20termasuk%20pembayaran%20(lunas).%20Saya%20akan%20melengkapi%20kanal%2Fkontak%20penerima%2C%20nama%20pengirim%2C%20dan%20jadwal%20pengiriman%20melalui%20chat%20ini.%20Jadwal%20dikonfirmasi%20bersama%20admin.\" style=\"display:inline-block;background:#ab3548;color:#fff;text-decoration:none;padding:14px 22px;border-radius:999px;font-size:14px;font-weight:700\">Kirim bahan via WhatsApp &rarr;</a>\n    </div>\n        <div style=\"margin:24px 0;padding:20px;border:1px dashed #d9bdb3;border-radius:16px;background:#fbf3ed\">\n          <p style=\"margin:0 0 12px;color:#a33b4d;font-size:11px;font-weight:700;letter-spacing:2px\">DETAIL PESANAN</p>\n          <p style=\"margin:0 0 8px;font-size:13px;color:#705f58\">Nomor pesanan<br><strong style=\"display:inline-block;margin-top:4px;color:#342923;overflow-wrap:anywhere\">ORDER-LETTER-1797791835189398</strong></p>\n          <p style=\"margin:0;font-size:13px;color:#705f58\">Total pembayaran<br><strong style=\"display:inline-block;margin-top:4px;color:#342923\">Rp 45.000</strong></p>\n        </div>\n        <a href=\"https://fya-doku-sandbox.aldoramadhan16.workers.dev/?invoice=ORDER-LETTER-1797791835189398\" style=\"display:inline-block;border:1px solid #ab3548;color:#9a3042;text-decoration:none;padding:13px 20px;border-radius:999px;font-size:14px;font-weight:700\">Lacak status pesanan &rarr;</a>\n        <p style=\"margin:16px 0 0;color:#8b7b73;font-size:12px;line-height:1.6\">Simpan email ini agar link Studio dan nomor pesanan mudah ditemukan kembali.</p>\n      </div>\n      <p style=\"margin:20px 16px;color:#8f7e76;font-size:11px;line-height:1.6;text-align:center\">For you, Always. · Dibuat dengan hati, untuk seseorang yang berarti.</p>\n    </div>\n  </body></html>",
+        "calls": 1
+      }
+    ]
+  },
+  "restored": true
+}

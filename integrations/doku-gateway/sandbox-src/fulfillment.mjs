@@ -1,0 +1,195 @@
+import {emailHtml} from '../src/fulfillment.mjs';
+import { __name } from './helpers.mjs';
+import { generateGift } from './generators.mjs';
+// src/fulfillment.mjs
+var now = /* @__PURE__ */ __name(() => Math.floor(Date.now() / 1e3), "now");
+var changes = /* @__PURE__ */ __name((result) => Number(result.meta?.changes || 0), "changes");
+function safeError(error) {
+  return String(error?.message || error || "sandbox fulfillment failed").replace(/[\r\n\t]+/g, " ").slice(0, 180);
+}
+__name(safeError, "safeError");
+function escapeHtml(value) {
+  return String(value || "").replace(/[&<>"']/g, (char) => ({
+    "&": "&amp;",
+    "<": "&lt;",
+    ">": "&gt;",
+    '"': "&quot;",
+    "'": "&#39;"
+  })[char]);
+}
+__name(escapeHtml, "escapeHtml");
+function customerFromOrder(order) {
+  try {
+    return JSON.parse(order.request_body)?.customer || {};
+  } catch {
+    return {};
+  }
+}
+__name(customerFromOrder, "customerFromOrder");
+function emailAllowed(env, email) {
+  const allowed = String(env.SANDBOX_EMAIL_ALLOWLIST || "").split(",").map((value) => value.trim().toLowerCase()).filter(Boolean);
+  return allowed.includes(String(email || "").trim().toLowerCase());
+}
+__name(emailAllowed, "emailAllowed");
+async function fulfillmentRow(env, invoice, productId) {
+  return env.DB.prepare("SELECT * FROM sandbox_fulfillment_items WHERE invoice = ? AND product_id = ?").bind(invoice, productId).first();
+}
+__name(fulfillmentRow, "fulfillmentRow");
+async function fulfillmentRows(env, invoice) {
+  const result = await env.DB.prepare("SELECT * FROM sandbox_fulfillment_items WHERE invoice = ? ORDER BY product_id").bind(invoice).all();
+  return result.results || [];
+}
+__name(fulfillmentRows, "fulfillmentRows");
+async function ensureFulfillment(env, order) {
+  if (!order || order.status !== "paid") return null;
+  let items;
+  try {
+    items = JSON.parse(order.items_json);
+  } catch {
+    items = [];
+  }
+  for (const item of items) {
+    if (!item?.id) continue;
+    await env.DB.prepare(`INSERT OR IGNORE INTO sandbox_fulfillment_items
+      (invoice, product_id, status, email_status, created_at, updated_at)
+      VALUES (?, ?, 'pending', 'pending', ?, ?)`).bind(order.invoice, item.id, now(), now()).run();
+  }
+  return fulfillmentRows(env, order.invoice);
+}
+__name(ensureFulfillment, "ensureFulfillment");
+async function createProject(order, productId, env, fetchImpl) {
+  const items = JSON.parse(order.items_json);
+  const giftIdFormat = items.find((item) => item.id === productId)?.gift_id_format || 1;
+  return generateGift(productId, order.invoice, customerFromOrder(order), env, fetchImpl, giftIdFormat);
+}
+__name(createProject, "createProject");
+
+async function sendEmail(order, rows, env, fetchImpl) {
+  const customer = customerFromOrder(order);
+  const email = String(customer.email || "").trim().toLowerCase();
+  if (!env.RESEND_API_KEY) return { status: "disabled", error: "RESEND_API_KEY belum dikonfigurasi" };
+  if (!emailAllowed(env, email)) return { status: "blocked", error: "Email tidak termasuk allowlist sandbox" };
+  const statusUrl = `${String(env.PUBLIC_BASE_URL).replace(/\/$/, "")}/?invoice=${encodeURIComponent(order.invoice)}`;
+  const orderItems = JSON.parse(order.items_json);
+  const doneForYou = rows.length === 1 && rows[0].product_id.endsWith("_dfy");
+  const idempotencyKey = rows.length === 1 && orderItems.length === 1 ? `doku-sandbox-${order.invoice}-${rows[0].product_id}-access` : `doku-sandbox-${order.invoice}-bundle-access`;
+  const response = await fetchImpl("https://api.resend.com/emails", {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${env.RESEND_API_KEY}`,
+      "Content-Type": "application/json",
+      "Idempotency-Key": idempotencyKey
+    },
+    body: JSON.stringify({
+      from: "For You Always <hello@for-you-always.my.id>",
+      to: email,
+      subject: doneForYou ? "Konfirmasi Terima Jadi \u2014 For you, Always." : rows.length > 1 ? "Semua Studio gift kamu siap \u2014 For you, Always." : "Studio gift kamu sudah siap \u2014 For you, Always.",
+      html: emailHtml({
+        name: customer.name || "Kak",
+        invoice: order.invoice,
+        amount: order.amount,
+        rows,
+        orderItems,
+        statusUrl
+      })
+    }),
+    redirect: "manual",
+    signal: AbortSignal.timeout(15e3)
+  });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok || typeof data.id !== "string") throw new Error(`Resend gagal (HTTP ${response.status})`);
+  return { status: "sent", providerId: data.id };
+}
+__name(sendEmail, "sendEmail");
+async function runItem(env, order, productId, fetchImpl) {
+  const invoice = order.invoice;
+  let row = await fulfillmentRow(env, invoice, productId);
+  if (!row) return null;
+  if (row.status !== "ready") {
+    const claim = await env.DB.prepare(`UPDATE sandbox_fulfillment_items
+      SET status = 'processing', attempts = attempts + 1, locked_until = ?, updated_at = ?
+      WHERE invoice = ? AND product_id = ? AND (status = 'pending' OR (status = 'processing' AND locked_until <= ? AND attempts = 0))`).bind(now() + 120, now(), invoice, productId, now()).run();
+    if (changes(claim)) {
+      try {
+        const result = await createProject(order, productId, env, fetchImpl);
+        await env.DB.prepare(`UPDATE sandbox_fulfillment_items SET status = 'ready', locked_until = 0,
+          project_id = ?, studio_url = ?, gift_url = ?, last_error = NULL, updated_at = ? WHERE invoice = ? AND product_id = ?`).bind(result.projectId, result.studioUrl, result.giftUrl, now(), invoice, productId).run();
+      } catch (error) {
+        await env.DB.prepare(`UPDATE sandbox_fulfillment_items SET status = 'needs_review', locked_until = 0,
+          last_error = ?, updated_at = ? WHERE invoice = ? AND product_id = ?`).bind(safeError(error), now(), invoice, productId).run();
+        return fulfillmentRow(env, invoice, productId);
+      }
+    }
+  }
+  return fulfillmentRow(env, invoice, productId);
+}
+__name(runItem, "runItem");
+async function sendOrderEmail(env, order, fetchImpl) {
+  const rows = await fulfillmentRows(env, order.invoice);
+  if (!rows.length || rows.some((row) => row.status !== "ready")) return;
+  const unsent = rows.filter((row) => row.email_status !== "sent");
+  if (!unsent.length) return;
+  const coordinator = unsent[0];
+  const claim = await env.DB.prepare(`UPDATE sandbox_fulfillment_items SET email_status = 'sending',
+    email_attempts = email_attempts + 1, email_locked_until = ?, updated_at = ?
+    WHERE invoice = ? AND product_id = ? AND (email_status IN ('pending','failed','blocked','disabled')
+    OR (email_status = 'sending' AND email_locked_until <= ?))`).bind(now() + 120, now(), order.invoice, coordinator.product_id, now()).run();
+  if (!changes(claim)) return;
+  try {
+    const result = await sendEmail(order, unsent, env, fetchImpl);
+    await env.DB.prepare(`UPDATE sandbox_fulfillment_items SET email_status = ?, email_locked_until = 0,
+      email_provider_id = ?, email_sent_at = ?, last_error = ?, updated_at = ?
+      WHERE invoice = ? AND email_status <> 'sent'`).bind(
+      result.status,
+      result.providerId || null,
+      result.status === "sent" ? now() : null,
+      result.error || null,
+      now(),
+      order.invoice
+    ).run();
+  } catch (error) {
+    await env.DB.prepare(`UPDATE sandbox_fulfillment_items SET email_status = 'failed', email_locked_until = 0,
+      last_error = ?, updated_at = ? WHERE invoice = ? AND product_id = ?`).bind(safeError(error), now(), order.invoice, coordinator.product_id).run();
+  }
+}
+__name(sendOrderEmail, "sendOrderEmail");
+async function runFulfillment(env, invoice, fetchImpl = fetch) {
+  const order = await env.DB.prepare("SELECT * FROM sandbox_orders WHERE invoice = ?").bind(invoice).first();
+  if (!order) throw new Error("Invoice sandbox tidak ditemukan");
+  if (order.status !== "paid") return null;
+  const rows = await ensureFulfillment(env, order);
+  for (const row of rows) await runItem(env, order, row.product_id, fetchImpl);
+  await sendOrderEmail(env, order, fetchImpl);
+  return fulfillmentRows(env, invoice);
+}
+__name(runFulfillment, "runFulfillment");
+async function fulfillmentView(env, invoice) {
+  const rows = await fulfillmentRows(env, invoice);
+  if (!rows.length) return { status: "not_started", email_status: "not_started" };
+  const items = rows.map((row) => ({
+    product_id: row.product_id,
+    status: row.status,
+    attempts: row.attempts,
+    studio_url: row.product_id.endsWith("_dfy") ? null : row.studio_url,
+    gift_url: row.product_id.endsWith("_dfy") ? null : row.gift_url,
+    email_status: row.email_status,
+    email_attempts: row.email_attempts
+  }));
+  return items.length === 1 ? items[0] : {
+    status: items.every((item) => item.status === "ready") ? "ready" : "partial",
+    email_status: items.every((item) => item.email_status === "sent") ? "sent" : items.every((item) => item.email_status === "blocked") ? "blocked" : items.every((item) => item.email_status === "disabled") ? "disabled" : "partial",
+    items
+  };
+}
+__name(fulfillmentView, "fulfillmentView");
+async function runPendingFulfillments(env, fetchImpl = fetch) {
+  const rows = await env.DB.prepare(`SELECT DISTINCT invoice FROM sandbox_fulfillment_items
+    WHERE status = 'pending' OR (status = 'ready' AND
+      (email_status IN ('pending','failed') OR (email_status = 'sending' AND email_locked_until <= ?)))
+    ORDER BY updated_at LIMIT 5`).bind(now()).all();
+  for (const row of rows.results || []) await runFulfillment(env, row.invoice, fetchImpl);
+}
+__name(runPendingFulfillments, "runPendingFulfillments");
+
+
+export { now, changes, safeError, escapeHtml, customerFromOrder, emailAllowed, fulfillmentRow, fulfillmentRows, ensureFulfillment, createProject, emailHtml, sendEmail, runItem, sendOrderEmail, runFulfillment, fulfillmentView, runPendingFulfillments };

@@ -1,0 +1,244 @@
+import { __name } from './helpers.mjs';
+import {deliveryFromItems,deliveryIntake} from './letter-delivery.mjs';
+import { generateGift } from './generators.mjs';
+// src/fulfillment.mjs
+var now = /* @__PURE__ */ __name(() => Math.floor(Date.now() / 1e3), "now");
+var changes = /* @__PURE__ */ __name((result) => Number(result.meta?.changes || 0), "changes");
+function safeError(error) {
+  return String(error?.message || error || "DOKU fulfillment failed").replace(/[\r\n\t]+/g, " ").slice(0, 180);
+}
+__name(safeError, "safeError");
+function escapeHtml(value) {
+  return String(value || "").replace(/[&<>"']/g, (char) => ({
+    "&": "&amp;",
+    "<": "&lt;",
+    ">": "&gt;",
+    '"': "&quot;",
+    "'": "&#39;"
+  })[char]);
+}
+__name(escapeHtml, "escapeHtml");
+function customerFromOrder(order) {
+  try {
+    return JSON.parse(order.request_body)?.customer || {};
+  } catch {
+    return {};
+  }
+}
+__name(customerFromOrder, "customerFromOrder");
+async function fulfillmentRow(env, invoice, productId) {
+  return env.DB.prepare("SELECT * FROM doku_fulfillment_items WHERE invoice = ? AND product_id = ?").bind(invoice, productId).first();
+}
+__name(fulfillmentRow, "fulfillmentRow");
+async function fulfillmentRows(env, invoice) {
+  const result = await env.DB.prepare("SELECT * FROM doku_fulfillment_items WHERE invoice = ? ORDER BY product_id").bind(invoice).all();
+  return result.results || [];
+}
+__name(fulfillmentRows, "fulfillmentRows");
+async function ensureFulfillment(env, order) {
+  if (!order || order.status !== "paid") return null;
+  let items;
+  try {
+    items = JSON.parse(order.items_json);
+  } catch {
+    items = [];
+  }
+  for (const item of items) {
+    if (!item?.id) continue;
+    await env.DB.prepare(`INSERT OR IGNORE INTO doku_fulfillment_items
+      (invoice, product_id, status, email_status, created_at, updated_at)
+      VALUES (?, ?, 'pending', 'pending', ?, ?)`).bind(order.invoice, item.id, now(), now()).run();
+  }
+  return fulfillmentRows(env, order.invoice);
+}
+__name(ensureFulfillment, "ensureFulfillment");
+async function createProject(order, productId, env, fetchImpl) {
+  const items = JSON.parse(order.items_json);
+  const giftIdFormat = items.find((item) => item.id === productId)?.gift_id_format || 1;
+  return generateGift(productId, order.invoice, customerFromOrder(order), env, fetchImpl, giftIdFormat);
+}
+__name(createProject, "createProject");
+function emailHtml({ name, invoice, amount, rows, orderItems, statusUrl }) {
+  const doneForYou = rows.length === 1 && rows[0].product_id.endsWith("_dfy");
+  const physical = rows.length === 1 && rows[0].product_id.startsWith("unbox_");
+  const links = rows.map((row) => {
+    const productId = row.product_id;
+    const label = orderItems.find((item) => item.id === productId)?.name || productId;
+    const delivery=deliveryFromItems(orderItems,'paid');
+    const intakeMessage = `Halo For You, Always. Saya sudah membayar layanan Terima Jadi untuk ${productId.replace(/_dfy$/, "")}. Order ID: ${invoice}. Saya siap mengirim bahan yang diperlukan.${deliveryIntake(delivery)}`;
+    const actionUrl = productId.endsWith("_dfy") ? `https://wa.me/6281936109076?text=${encodeURIComponent(intakeMessage)}` : row.studio_url;
+    const actionLabel = productId.endsWith("_dfy") ? "Kirim bahan via WhatsApp" : "Buka Studio";
+    return `<div style="margin:0 0 12px;padding:22px;border:1px solid #e9d9cf;border-radius:18px;background:#fffdf9">
+      <p style="margin:0 0 6px;color:#a33b4d;font-size:11px;font-weight:700;letter-spacing:2px;text-transform:uppercase">Kado digital</p>
+      <h2 style="margin:0 0 18px;color:#342923;font-family:Georgia,serif;font-size:22px;font-weight:normal">${escapeHtml(label)}</h2>${delivery ? `\n      <p style="font-size:14px;line-height:1.6">Jasa kirim ${escapeHtml(delivery.label)} — Rp10.000 sudah lunas. Lengkapi kontak penerima dan jadwal melalui WhatsApp admin. Jika jadwal tidak dapat dilayani, pilih jadwal lain atau refund biaya jasa.</p>` : ''}
+      <a href="${escapeHtml(actionUrl)}" style="display:inline-block;background:#ab3548;color:#fff;text-decoration:none;padding:14px 22px;border-radius:999px;font-size:14px;font-weight:700">${actionLabel} &rarr;</a>
+    </div>`;
+  }).join("");
+  const headline = doneForYou ? "Pesananmu sudah kami terima." : physical ? "Gift box kamu sedang disiapkan." : rows.length > 1 ? "Semua gift kamu sudah siap." : "Gift kamu sudah siap.";
+  const guidance = doneForYou ? "Kirim bahan melalui tombol di bawah agar tim kami dapat mulai merangkai gift kamu." : physical ? "Buka Studio untuk menyiapkan gift digitalmu. Kami juga sedang menyiapkan box fisiknya." : "Buka Studio untuk mulai menyusun gift personalmu.";
+  return `<!doctype html><html lang="id"><head><meta name="viewport" content="width=device-width,initial-scale=1"></head>
+  <body style="margin:0;padding:0;background:#f6eee8;color:#342923;font-family:Arial,sans-serif">
+    <div style="max-width:600px;margin:0 auto;padding:24px 12px 40px">
+      <div style="background:#2c1920;border-radius:24px 24px 0 0;padding:25px 30px;color:#fff8f0">
+        <span style="font-family:Georgia,serif;font-size:23px">For you, Always.</span>
+        <span style="display:block;margin-top:9px;color:#eed3d3;font-size:11px;letter-spacing:2px;text-transform:uppercase">Kado kecil, cerita besar</span>
+      </div>
+      <div style="background:#fffaf4;border:1px solid #ead9cf;border-top:0;border-radius:0 0 24px 24px;padding:32px 30px">
+        <span style="display:inline-block;background:#e9f4e9;color:#28733a;padding:8px 12px;border-radius:999px;font-size:11px;font-weight:700;letter-spacing:1px">\u2713 PEMBAYARAN BERHASIL</span>
+        <h1 style="margin:20px 0 12px;font-family:Georgia,serif;font-size:32px;line-height:1.2;font-weight:normal">${headline}</h1>
+        <p style="margin:0 0 24px;color:#705f58;font-size:15px;line-height:1.7">Halo ${escapeHtml(name)}, terima kasih sudah mempercayakan momen ini kepada kami. ${guidance}</p>
+        ${links}
+        <div style="margin:24px 0;padding:20px;border:1px dashed #d9bdb3;border-radius:16px;background:#fbf3ed">
+          <p style="margin:0 0 12px;color:#a33b4d;font-size:11px;font-weight:700;letter-spacing:2px">DETAIL PESANAN</p>
+          <p style="margin:0 0 8px;font-size:13px;color:#705f58">Nomor pesanan<br><strong style="display:inline-block;margin-top:4px;color:#342923;overflow-wrap:anywhere">${escapeHtml(invoice)}</strong></p>
+          <p style="margin:0;font-size:13px;color:#705f58">Total pembayaran<br><strong style="display:inline-block;margin-top:4px;color:#342923">Rp ${Number(amount).toLocaleString("id-ID")}</strong></p>
+        </div>
+        <a href="${escapeHtml(statusUrl)}" style="display:inline-block;border:1px solid #ab3548;color:#9a3042;text-decoration:none;padding:13px 20px;border-radius:999px;font-size:14px;font-weight:700">Lacak status pesanan &rarr;</a>
+        <p style="margin:16px 0 0;color:#8b7b73;font-size:12px;line-height:1.6">Simpan email ini agar link Studio dan nomor pesanan mudah ditemukan kembali.</p>
+      </div>
+      <p style="margin:20px 16px;color:#8f7e76;font-size:11px;line-height:1.6;text-align:center">For you, Always. \xB7 Dibuat dengan hati, untuk seseorang yang berarti.</p>
+    </div>
+  </body></html>`;
+}
+__name(emailHtml, "emailHtml");
+async function sendEmail(order, rows, env, fetchImpl) {
+  const customer = customerFromOrder(order);
+  const email = String(customer.email || "").trim().toLowerCase();
+  if (!env.RESEND_API_KEY) return { status: "disabled", error: "RESEND_API_KEY belum dikonfigurasi" };
+  const statusUrl = `${String(env.STOREFRONT_ORIGIN).replace(/\/$/, "")}/order-status?order_id=${encodeURIComponent(order.invoice)}`;
+  const orderItems = JSON.parse(order.items_json);
+  const doneForYou = rows.length === 1 && rows[0].product_id.endsWith("_dfy");
+  const idempotencyKey = rows.length === 1 && orderItems.length === 1 ? `doku-${order.invoice}-${rows[0].product_id}-access` : `doku-${order.invoice}-bundle-access`;
+  const response = await fetchImpl("https://api.resend.com/emails", {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${env.RESEND_API_KEY}`,
+      "Content-Type": "application/json",
+      "Idempotency-Key": idempotencyKey
+    },
+    body: JSON.stringify({
+      from: "For You Always <hello@for-you-always.my.id>",
+      to: email,
+      subject: doneForYou ? "Konfirmasi Terima Jadi \u2014 For you, Always." : rows.length > 1 ? "Semua Studio gift kamu siap \u2014 For you, Always." : "Studio gift kamu sudah siap \u2014 For you, Always.",
+      html: emailHtml({
+        name: customer.name || "Kak",
+        invoice: order.invoice,
+        amount: order.amount,
+        rows,
+        orderItems,
+        statusUrl
+      })
+    }),
+    redirect: "manual",
+    signal: AbortSignal.timeout(15e3)
+  });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok || typeof data.id !== "string") throw new Error(`Resend gagal (HTTP ${response.status})`);
+  return { status: "sent", providerId: data.id };
+}
+__name(sendEmail, "sendEmail");
+async function runItem(env, order, productId, fetchImpl) {
+  const invoice = order.invoice;
+  let row = await fulfillmentRow(env, invoice, productId);
+  if (!row) return null;
+  if (row.status !== "ready") {
+    const claim = await env.DB.prepare(`UPDATE doku_fulfillment_items
+      SET status = 'processing', attempts = attempts + 1, locked_until = ?, updated_at = ?
+      WHERE invoice = ? AND product_id = ? AND (status = 'pending' OR (status = 'processing' AND locked_until <= ? AND attempts = 0))`).bind(now() + 120, now(), invoice, productId, now()).run();
+    if (changes(claim)) {
+      try {
+        const result = await createProject(order, productId, env, fetchImpl);
+        await env.DB.prepare(`UPDATE doku_fulfillment_items SET status = 'ready', locked_until = 0,
+          project_id = ?, studio_url = ?, gift_url = ?, last_error = NULL, updated_at = ? WHERE invoice = ? AND product_id = ?`).bind(result.projectId, result.studioUrl, result.giftUrl, now(), invoice, productId).run();
+      } catch (error) {
+        await env.DB.prepare(`UPDATE doku_fulfillment_items SET status = 'needs_review', locked_until = 0,
+          last_error = ?, updated_at = ? WHERE invoice = ? AND product_id = ?`).bind(safeError(error), now(), invoice, productId).run();
+        return fulfillmentRow(env, invoice, productId);
+      }
+    }
+  }
+  return fulfillmentRow(env, invoice, productId);
+}
+__name(runItem, "runItem");
+async function sendOrderEmail(env, order, fetchImpl) {
+  const rows = await fulfillmentRows(env, order.invoice);
+  if (!rows.length || rows.some((row) => row.status !== "ready")) return;
+  const unsent = rows.filter((row) => row.email_status !== "sent");
+  if (!unsent.length) return;
+  const coordinator = unsent[0];
+  const claim = await env.DB.prepare(`UPDATE doku_fulfillment_items SET email_status = 'sending',
+    email_attempts = email_attempts + 1, email_locked_until = ?, updated_at = ?
+    WHERE invoice = ? AND product_id = ? AND (email_status IN ('pending','failed','blocked','disabled')
+    OR (email_status = 'sending' AND email_locked_until <= ?))`).bind(now() + 120, now(), order.invoice, coordinator.product_id, now()).run();
+  if (!changes(claim)) return;
+  try {
+    const result = await sendEmail(order, unsent, env, fetchImpl);
+    await env.DB.prepare(`UPDATE doku_fulfillment_items SET email_status = ?, email_locked_until = 0,
+      email_provider_id = ?, email_sent_at = ?, last_error = ?, updated_at = ?
+      WHERE invoice = ? AND email_status <> 'sent'`).bind(
+      result.status,
+      result.providerId || null,
+      result.status === "sent" ? now() : null,
+      result.error || null,
+      now(),
+      order.invoice
+    ).run();
+  } catch (error) {
+    await env.DB.prepare(`UPDATE doku_fulfillment_items SET email_status = 'failed', email_locked_until = 0,
+      last_error = ?, updated_at = ? WHERE invoice = ? AND product_id = ?`).bind(safeError(error), now(), order.invoice, coordinator.product_id).run();
+  }
+}
+__name(sendOrderEmail, "sendOrderEmail");
+async function runFulfillment(env, invoice, fetchImpl = fetch) {
+  const order = await env.DB.prepare("SELECT * FROM doku_orders WHERE invoice = ?").bind(invoice).first();
+  if (!order) throw new Error("Invoice tidak ditemukan");
+  if (order.status !== "paid") return null;
+  const rows = await ensureFulfillment(env, order);
+  for (const row of rows) await runItem(env, order, row.product_id, fetchImpl);
+  await sendOrderEmail(env, order, fetchImpl);
+  const finished = await fulfillmentRows(env, invoice);
+  const ready = finished.length > 0 && finished.every((row) => row.status === "ready");
+  const links = Object.fromEntries(finished.filter((row) => !row.product_id.endsWith("_dfy") && row.studio_url).map((row) => [row.product_id, row.studio_url]));
+  const magicLink = ready ? finished.length === 1 ? Object.values(links)[0] || "" : JSON.stringify(links) : "";
+  const isDfy = finished.length === 1 && finished[0].product_id.endsWith("_dfy");
+  const isPlan = finished.length === 1 && finished[0].product_id === "plan";
+  await env.DB.prepare(`UPDATE orders SET magic_link = ?, fulfillment_status = ?, customization_status = ?
+    WHERE order_id = ?`).bind(
+    magicLink,
+    ready ? "ready" : "pending",
+    isDfy ? "pending_materials" : isPlan ? "waiting_form" : ready ? "ready" : "pending",
+    invoice
+  ).run();
+  return finished;
+}
+__name(runFulfillment, "runFulfillment");
+async function fulfillmentView(env, invoice) {
+  const rows = await fulfillmentRows(env, invoice);
+  if (!rows.length) return { status: "not_started", email_status: "not_started" };
+  const items = rows.map((row) => ({
+    product_id: row.product_id,
+    status: row.status,
+    attempts: row.attempts,
+    studio_url: row.product_id.endsWith("_dfy") ? null : row.studio_url,
+    gift_url: row.product_id.endsWith("_dfy") ? null : row.gift_url,
+    email_status: row.email_status,
+    email_attempts: row.email_attempts
+  }));
+  return items.length === 1 ? items[0] : {
+    status: items.every((item) => item.status === "ready") ? "ready" : "partial",
+    email_status: items.every((item) => item.email_status === "sent") ? "sent" : items.every((item) => item.email_status === "blocked") ? "blocked" : items.every((item) => item.email_status === "disabled") ? "disabled" : "partial",
+    items
+  };
+}
+__name(fulfillmentView, "fulfillmentView");
+async function runPendingFulfillments(env, fetchImpl = fetch) {
+  const rows = await env.DB.prepare(`SELECT DISTINCT invoice FROM doku_fulfillment_items
+    WHERE status = 'pending' OR (status = 'ready' AND
+      (email_status IN ('pending','failed') OR (email_status = 'sending' AND email_locked_until <= ?)))
+    ORDER BY updated_at LIMIT 5`).bind(now()).all();
+  for (const row of rows.results || []) await runFulfillment(env, row.invoice, fetchImpl);
+}
+__name(runPendingFulfillments, "runPendingFulfillments");
+
+
+export { now, changes, safeError, escapeHtml, customerFromOrder, fulfillmentRow, fulfillmentRows, ensureFulfillment, createProject, emailHtml, sendEmail, runItem, sendOrderEmail, runFulfillment, fulfillmentView, runPendingFulfillments };

@@ -1,0 +1,8 @@
+{
+  "worker": "fya-doku-gateway",
+  "previousVersion": "92473824-4f91-4aab-a981-e50a3c01626f",
+  "version": "1ee44d78-109d-4b5d-bbf4-a0fc71a5c6af",
+  "sha256": "8af2b9869c56b56bc6da3218dc865cf98541476fdddc7de872c77e114ab6539a",
+  "bindingsPreserved": true,
+  "sourceVerified": true
+}

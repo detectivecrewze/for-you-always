@@ -153,7 +153,7 @@ export default function LetterCatalogPage() {
                             ]}
                             price="Rp 20.000"
                             oldPrice="Rp 30.000"
-                            demoLink="https://letter.for-you-always.my.id/ribbon/letter-test"
+                            demoLink="https://letter.for-you-always.my.id/ribbon/fya-demo-ribbon"
 
                             fallbackImgSrc="https://cdn.for-you-always.my.id/1783163306081-l92p1h.webp"
                             mediaType="image"
@@ -165,7 +165,7 @@ export default function LetterCatalogPage() {
                                 {
                                     name: "Classic Wax Seal",
                                     desc: "Desain amplop minimalis dengan segel lilin",
-                                    demoLink: "https://letter.for-you-always.my.id/letter-test",
+                                    demoLink: "https://letter.for-you-always.my.id/fya-demo-classic",
                                     demoLabel: "Lihat Demo Wax",
                                     demoVariantId: "classic-wax",
                                     defaultSubThemeIndex: 0,
@@ -181,7 +181,7 @@ export default function LetterCatalogPage() {
                                 {
                                     name: "Vintage Airmail",
                                     desc: "Desain surat pos udara klasik",
-                                    demoLink: "https://letter.for-you-always.my.id/airmail/letter-test",
+                                    demoLink: "https://letter.for-you-always.my.id/airmail/fya-demo-airmail",
                                     demoLabel: "Lihat Demo Airmail",
                                     demoVariantId: "vintage-airmail",
                                     subThemes: [
@@ -196,7 +196,7 @@ export default function LetterCatalogPage() {
                                 {
                                     name: "Ribbon & Seal",
                                     desc: "Desain elegan dengan pita dan segel wax",
-                                    demoLink: "https://letter.for-you-always.my.id/ribbon/letter-test",
+                                    demoLink: "https://letter.for-you-always.my.id/ribbon/fya-demo-ribbon",
                                     demoLabel: "Lihat Demo Ribbon",
                                     demoVariantId: "ribbon-seal",
                                     defaultSubThemeIndex: 2,
@@ -212,7 +212,7 @@ export default function LetterCatalogPage() {
                                 {
                                     name: "Vintage",
                                     desc: "Desain surat vintage autentik dengan amplop interaktif",
-                                    demoLink: "https://letter.for-you-always.my.id/vintage/letter-test",
+                                    demoLink: "https://letter.for-you-always.my.id/vintage/fya-demo-vintage",
                                     demoLabel: "Lihat Demo Vintage",
                                     demoVariantId: "vintage",
                                     subThemes: [

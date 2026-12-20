@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import {readLetterDelivery} from "@/lib/letter-delivery";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
@@ -70,7 +71,10 @@ export async function GET(req: NextRequest) {
         const countSql = `SELECT COUNT(*) as total FROM orders ${whereSql};`;
 
         // Query 2: Paginated data
-        const dataSql = `SELECT * FROM orders ${whereSql} ORDER BY created_at DESC LIMIT ${limit} OFFSET ${offset};`;
+        const dataSql = `SELECT orders.*,
+            (SELECT items_json FROM doku_orders WHERE invoice = orders.order_id) AS doku_items_json,
+            (SELECT status FROM doku_orders WHERE invoice = orders.order_id) AS doku_payment_status
+            FROM orders ${whereSql} ORDER BY created_at DESC LIMIT ${limit} OFFSET ${offset};`;
 
         // Query 3: Physical counters (only if tab is physical)
         const physicalCountersSql = `
@@ -107,7 +111,12 @@ export async function GET(req: NextRequest) {
 
         const cfData = await cfRes.json();
         const total = cfData.result?.[0]?.results?.[0]?.total || 0;
-        const orders = cfData.result?.[1]?.results || [];
+        const orders = (cfData.result?.[1]?.results || []).map((row: Record<string, unknown>) => {
+            const {doku_items_json,doku_payment_status,...order} = row;
+            let items: unknown = null;
+            try { if (typeof doku_items_json === "string") items = JSON.parse(doku_items_json); } catch { /* old or malformed snapshots have no service */ }
+            return {...order,letter_delivery:readLetterDelivery(items,String(doku_payment_status || ""))};
+        });
         const counters = cfData.result?.[2]?.results?.[0] || null;
 
         return NextResponse.json({

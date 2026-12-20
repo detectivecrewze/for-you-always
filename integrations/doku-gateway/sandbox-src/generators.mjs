@@ -1,0 +1,114 @@
+import { __name } from './helpers.mjs';
+// src/generators.mjs
+var originByProduct = Object.freeze({
+  letter: "letter.for-you-always.my.id",
+  voices: "voice.for-you-always.my.id",
+  arcade: "arcade.for-you-always.my.id",
+  retro: "retro.for-you-always.my.id",
+  wrapped: "love.for-you-always.my.id",
+  loves: "anniv.for-you-always.my.id",
+  mixtape: "mixtape.for-you-always.my.id",
+  invitation: "invitation.for-you-always.my.id",
+  birthday: "snoopy.for-you-always.my.id",
+  storybook: "storybook.for-you-always.my.id",
+  sorry: "sorry.for-you-always.my.id",
+  plan: "plan.for-you-always.my.id",
+  "izin-main": "izin.for-you-always.my.id",
+  "confession-page": "would.for-you-always.my.id"
+});
+function safeLink(value, product) {
+  if (!value || typeof value !== "string") return null;
+  const url = new URL(value);
+  if (url.protocol !== "https:" || url.hostname !== originByProduct[product] || url.username || url.password || url.port && url.port !== "443") {
+    throw new Error(`Generator ${product} mengembalikan alamat tidak dikenal`);
+  }
+  return url.href;
+}
+__name(safeLink, "safeLink");
+async function post(url, payload, secret, fetchImpl, binding) {
+  if (!secret) throw new Error("Secret generator belum dikonfigurasi");
+  const init = {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Authorization: `Bearer ${secret}` },
+    body: JSON.stringify(payload),
+    redirect: "manual",
+    signal: AbortSignal.timeout(15e3)
+  };
+  const response = binding ? await binding.fetch(url, init) : await fetchImpl(url, init);
+  if (!response.ok) throw new Error(`Generator gagal (HTTP ${response.status})`);
+  return response.json();
+}
+__name(post, "post");
+async function generateGift(productId, invoice, customer, env, fetchImpl = fetch, giftIdFormat = 1) {
+  const product = productId.replace(/_dfy$/, "");
+  const orderId = `DOKU-SANDBOX-${invoice}`;
+  let data;
+  if (["mixtape", "invitation", "loves"].includes(product)) {
+    const host = originByProduct[product];
+    const secret = {
+      mixtape: env.MIXTAPE_GENERATOR_SECRET,
+      invitation: env.INVITATION_GENERATOR_SECRET,
+      loves: env.LOVES_GENERATOR_SECRET
+    }[product];
+    data = await post(
+      `https://${host}/api/generate-link`,
+      { order_id: orderId, quota: 1 },
+      secret,
+      fetchImpl
+    );
+  } else if (["birthday", "storybook", "sorry"].includes(product)) {
+    const binding = { birthday: env.SNOOPY_WORKER, storybook: env.STORYBOOK_WORKER, sorry: env.SORRY_WORKER }[product];
+    const host = { birthday: "snoopy-gift-api.aldoramadhan16.workers.dev", storybook: "storybook-gift-api.aldoramadhan16.workers.dev", sorry: "sorry-letter-api.aldoramadhan16.workers.dev" }[product];
+    const secret = { birthday: env.SNOOPY_GENERATOR_SECRET, storybook: env.STORYBOOK_GENERATOR_SECRET, sorry: env.SORRY_GENERATOR_SECRET }[product];
+    data = await post(`https://${host}/api/internal/projects`, {
+      source: "pakasir",
+      idempotencyKey: `${orderId}:${product}`
+    }, secret, fetchImpl, binding);
+  } else if (["plan", "izin-main", "confession-page"].includes(product)) {
+    const config = {
+      plan: ["the-plan-prod-api.aldoramadhan16.workers.dev", env.THE_PLAN_INGEST_SECRET, env.THE_PLAN_WORKER],
+      "izin-main": ["izin-main.aldoramadhan16.workers.dev", env.IZIN_MAIN_INGEST_SECRET, env.IZIN_MAIN_WORKER],
+      "confession-page": ["crush-note-sandbox-api.aldoramadhan16.workers.dev", env.CRUSH_NOTE_INGEST_SECRET, env.CRUSH_NOTE_WORKER]
+    }[product];
+    data = await post(`https://${config[0]}/api/integrations/orders`, {
+      orderId,
+      customerName: customer.name,
+      customerEmail: customer.email,
+      customerWhatsapp: customer.phone,
+      locale: "id"
+    }, config[1], fetchImpl, config[2]);
+  } else if (["letter", "voices", "arcade", "retro", "wrapped"].includes(product)) {
+    const binding = {
+      letter: env.LETTER_WORKER,
+      voices: env.VOICES_WORKER,
+      arcade: env.ARCADE_WORKER,
+      retro: env.RETRO_WORKER,
+      wrapped: env.WRAPPED_WORKER
+    }[product];
+    if (!binding) throw new Error(`Binding ${product} belum dikonfigurasi`);
+    const targetId = giftIdFormat === 2 ? `gift-sandbox-${invoice.toLowerCase().replace(/^order-/, "")}` : `gift-doku-sandbox-${invoice.toLowerCase()}`;
+    const token = product === "wrapped" ? env.WRAPPED_GENERATOR_SECRET : env.LEGACY_GENERATOR_SECRET;
+    data = await post("https://product.internal/generate-link", {
+      id: targetId,
+      studioPassword: null,
+      isPremium: true
+    }, token, fetchImpl, binding);
+  } else throw new Error(`Produk ${product} belum didukung`);
+  let rawUrl = data?.formUrl || data?.studioUrl || data?.url || data?.link;
+  if (product === "loves" && typeof rawUrl === "string") {
+    rawUrl = rawUrl.replace("://love.for-you-always.my.id/", "://anniv.for-you-always.my.id/");
+  }
+  let studioUrl = safeLink(rawUrl, product);
+  if (!studioUrl) throw new Error(`Generator ${product} tidak memberi link akses`);
+  if (product === "voices") studioUrl = studioUrl.replace("/studio/", "/studio-premium/");
+  const giftUrl = safeLink(data?.giftUrl || null, product);
+  return {
+    projectId: String(data?.projectId || new URL(studioUrl).pathname.split("/").filter(Boolean).at(-1) || ""),
+    studioUrl,
+    giftUrl
+  };
+}
+__name(generateGift, "generateGift");
+
+
+export { originByProduct, safeLink, post, generateGift };
