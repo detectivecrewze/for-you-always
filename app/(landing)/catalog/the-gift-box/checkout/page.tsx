@@ -16,7 +16,7 @@ const DemoPreviewModal = dynamic(() => import("../../../../components/DemoPrevie
 // 📸 CDN IMAGE ASSETS CONFIGURATION
 // Ganti URL di bawah ini dengan link CDN foto baru saat sudah siap diupload.
 // ─────────────────────────────────────────────────────────────────────────────
-export const GIFT_BOX_ASSETS = {
+const GIFT_BOX_ASSETS = {
     // 1. Foto Hero / Summary Box
     kraftBoxHero: "/assets/classic-kraftbox/kraftbox-hero.jpg",        // Foto Classic Kraft Box
     hardboxHero: "/the-gift-box/IMG_2213_hd.webp",                // Foto Signature Hardbox (Rigid)
