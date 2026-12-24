@@ -352,18 +352,21 @@ export default function CartCheckoutModal({ onClose, directItem }: CartCheckoutM
 
                             {deliveryAvailable && <fieldset style={{margin:0,padding:18,border:"1px solid #e0d4cc",borderRadius:16,background:"#faf7f2",fontFamily:"var(--font-sans)"}}>
                                 <legend style={{fontSize:11,fontWeight:700,color:"#74645c",padding:"0 6px"}}>OPSIONAL · LETTER TERIMA JADI</legend>
+                                <p id="letter-delivery-slot-notice" style={{margin:"0 0 14px",padding:"12px 14px",border:"1px solid #f0dfb8",borderRadius:10,background:"#fff9f0",fontSize:12,color:"#6e4b20",lineHeight:1.65}}>
+                                    <strong>Info slot jasa kirim:</strong> Pengiriman Anonymous dan Perantara pada <strong>31 Desember 2026 dan 1 Januari 2027</strong> sudah penuh. Silakan pilih tanggal lain bersama admin.
+                                </p>
                                 <label style={{display:"flex",alignItems:"flex-start",gap:10,cursor:"pointer",fontSize:14,fontWeight:700,color:"#382a24",lineHeight:1.5}}>
-                                    <input type="checkbox" checked={deliveryEnabled} onChange={e=>{setDeliveryEnabled(e.target.checked); if(!e.target.checked)setDeliveryMode("");}} style={{accentColor:"#8b1d2c",width:18,height:18,flexShrink:0,marginTop:2}} />
+                                    <input type="checkbox" aria-describedby="letter-delivery-slot-notice" checked={deliveryEnabled} onChange={e=>{setDeliveryEnabled(e.target.checked); if(!e.target.checked)setDeliveryMode("");}} style={{accentColor:"#8b1d2c",width:18,height:18,flexShrink:0,marginTop:2}} />
                                     Tambah jasa kirim Rp10.000
                                 </label>
-                                <p style={{fontSize:12,color:"#74645c",lineHeight:1.6,margin:"8px 0 0"}}>Tim kami mengirimkan link surat ke penerima. Tanpa tambahan ini, link final dikirim ke kamu untuk dibagikan sendiri.</p>
+                                {deliveryEnabled && <p style={{fontSize:12,color:"#74645c",lineHeight:1.6,margin:"8px 0 0"}}>Tim kami mengirimkan link surat ke penerima. Tanpa tambahan ini, link final dikirim ke kamu untuk dibagikan sendiri.</p>}
                                 {deliveryEnabled && <div style={{display:"grid",gap:10,marginTop:14}}>
                                     {(["anonymous","courier"] as const).map(mode=><label key={mode} style={{display:"flex",alignItems:"flex-start",gap:10,padding:12,border:"1px solid #e0d4cc",borderRadius:10,background:deliveryMode===mode?"#fff2f3":"#fff",cursor:"pointer"}}>
                                         <input type="radio" name="letter-delivery" value={mode} required checked={deliveryMode===mode} onChange={()=>setDeliveryMode(mode)} style={{accentColor:"#8b1d2c",marginTop:3}} />
                                         <span style={{fontSize:13,color:"#382a24",lineHeight:1.5}}><strong>{LETTER_DELIVERY_LABELS[mode]}</strong><span style={{display:"block",fontSize:12,color:"#74645c"}}>{mode==="anonymous"?"Admin mengirim tanpa menyebut nama pengirim.":"Admin menyebut nama pengirim sesuai arahanmu."}</span></span>
                                     </label>)}
                                 </div>}
-                                <p style={{fontSize:11,color:"#74645c",lineHeight:1.65,margin:"12px 0 0"}}>Kontak penerima dan jadwal dilengkapi lewat WhatsApp admin setelah bayar. Jadwal dikonfirmasi bersama admin. Jika tidak dapat dilayani, kamu bisa memilih jadwal lain atau refund biaya jasa Rp10.000.</p>
+                                {deliveryEnabled && <p style={{fontSize:11,color:"#74645c",lineHeight:1.65,margin:"12px 0 0"}}>Kontak penerima dan jadwal dilengkapi lewat WhatsApp admin setelah bayar. Jadwal dikonfirmasi bersama admin. Jika tidak dapat dilayani, kamu bisa memilih jadwal lain atau refund biaya jasa Rp10.000.</p>}
                             </fieldset>}
                             <button
                                 type="submit"
