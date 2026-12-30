@@ -287,7 +287,9 @@ export default function CartCheckoutModal({ onClose, directItem }: CartCheckoutM
                             </span>
                         </h3>
                         <p style={{ fontSize: 13, color: "#8b7e75", margin: "0 0 28px", lineHeight: 1.6, fontFamily: "var(--font-sans)" }}>
-                            {isDoneForYou
+                            {isDoneForYou && items[0]?.id === "confession-page"
+                                ? "Setelah pembayaran, lengkapi bahan Confession melalui petunjuk di email atau halaman pesanan. Tim kami akan merangkai cerita dan mengirim link final setelah selesai."
+                                : isDoneForYou
                                 ? "Setelah pembayaran, kirim bahan melalui WhatsApp. Tim kami akan mengerjakan gift dan mengirim link final setelah selesai."
                                 : items.length > 1
                                     ? "Akses semua kado digital akan dikirim otomatis ke email kamu."

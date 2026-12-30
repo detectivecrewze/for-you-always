@@ -47,9 +47,9 @@ export async function POST(request: Request) {
         return forward("/api/checkout", "POST", { idempotency_key, items, customer,
             ...(shipping ? { shipping } : {}) });
     }
-    if (input.action === "reconcile" && typeof input.invoice === "string" &&
+    if ((input.action === "reconcile" || input.action === "fulfill") && typeof input.invoice === "string" &&
         INVOICE_PATTERN.test(input.invoice)) {
-        return forward(`/api/orders/${input.invoice}/reconcile`, "POST");
+        return forward(`/api/orders/${input.invoice}/${input.action}`, "POST");
     }
     return Response.json({ error: "Aksi DOKU tidak valid." }, { status: 400 });
 }

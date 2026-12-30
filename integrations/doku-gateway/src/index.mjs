@@ -1,6 +1,6 @@
 import { __name } from './helpers.mjs';
 import { digest, dokuRequest, equal, validatePaymentUrl, verifyNotification } from './doku.mjs';
-import { ensureFulfillment, fulfillmentView, runFulfillment, runPendingFulfillments } from './fulfillment.mjs';
+import { ensureFulfillment, fulfillmentView, runFulfillment, retryConfessionFulfillment, runPendingFulfillments } from './fulfillment.mjs';
 import { INVOICE_PATTERN, createInvoice } from './invoice.mjs';
 import { validatePhysicalCheckout } from './physical.mjs';
 import { validateCheckout } from './catalog.mjs';
@@ -61,7 +61,7 @@ function authorize(request, env) {
 __name(authorize, "authorize");
 async function viewOrder(env, order) {
   const receipt = await env.DB.prepare("SELECT kind FROM doku_receipts WHERE invoice = ?").bind(order.invoice).first();
-  const fulfillment = await fulfillmentView(env, order.invoice);
+  const fulfillment = await fulfillmentView(env, order.invoice, order.status);
   return {
     invoice: order.invoice,
     amount: order.amount,
@@ -270,7 +270,7 @@ function createWorker(fetchImpl = fetch) {
         requestId,
         serialized,
         checkout.amount,
-        JSON.stringify(checkout.items.map((item) => ({ ...item, gift_id_format: 2 }))),
+        JSON.stringify(checkout.items.map((item) => ({ ...item, gift_id_format: 2, ...(env.CONFESSION_FORM_ENABLED==='true'&&item.id==='confession-page_dfy'?{intake_mode:'form_v1'}:{}) }))),
         checkout.shipping ? JSON.stringify(checkout.shipping) : null,
         now2(),
         now2()
@@ -344,6 +344,7 @@ function createWorker(fetchImpl = fetch) {
       }
       if (match[2] === "/fulfill" && request.method === "POST") {
         if (order.status !== "paid") fail(409, "Pembayaran belum terverifikasi paid.");
+        await retryConfessionFulfillment(env, order.invoice);
         await runFulfillment(env, order.invoice, fetchImpl);
         return json(await viewOrder(env, await getOrder(env, order.invoice)));
       }

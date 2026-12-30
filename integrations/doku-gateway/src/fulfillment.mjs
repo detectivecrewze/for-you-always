@@ -1,3 +1,4 @@
+import {formAction} from './confession-form.mjs';
 import { __name } from './helpers.mjs';
 import {deliveryFromItems,deliveryIntake} from './letter-delivery.mjs';
 import { generateGift } from './generators.mjs';
@@ -46,8 +47,8 @@ async function ensureFulfillment(env, order) {
   for (const item of items) {
     if (!item?.id) continue;
     await env.DB.prepare(`INSERT OR IGNORE INTO doku_fulfillment_items
-      (invoice, product_id, status, email_status, created_at, updated_at)
-      VALUES (?, ?, 'pending', 'pending', ?, ?)`).bind(order.invoice, item.id, now(), now()).run();
+      (invoice, product_id, status, email_status, created_at, updated_at${item.intake_mode==='form_v1'&&item.id==='confession-page_dfy'?', customer_action_type, fulfillment_mode':''})
+      VALUES (?, ?, 'pending', 'pending', ?, ?${item.intake_mode==='form_v1'&&item.id==='confession-page_dfy'?", 'form', 'done_for_you'":''})`).bind(order.invoice, item.id, now(), now()).run();
   }
   return fulfillmentRows(env, order.invoice);
 }
@@ -55,7 +56,9 @@ __name(ensureFulfillment, "ensureFulfillment");
 async function createProject(order, productId, env, fetchImpl) {
   const items = JSON.parse(order.items_json);
   const giftIdFormat = items.find((item) => item.id === productId)?.gift_id_format || 1;
-  return generateGift(productId, order.invoice, customerFromOrder(order), env, fetchImpl, giftIdFormat);
+  const item=items.find(item=>item.id===productId);
+  const scopedEnv=productId==='confession-page_dfy'?{...env,CONFESSION_FORM_ENABLED:item?.intake_mode==='form_v1'?'true':'false'}:env;
+  return generateGift(productId, order.invoice, customerFromOrder(order), scopedEnv, fetchImpl, giftIdFormat);
 }
 __name(createProject, "createProject");
 function emailHtml({ name, invoice, amount, rows, orderItems, statusUrl }) {
@@ -66,8 +69,9 @@ function emailHtml({ name, invoice, amount, rows, orderItems, statusUrl }) {
     const label = orderItems.find((item) => item.id === productId)?.name || productId;
     const delivery=deliveryFromItems(orderItems,'paid');
     const intakeMessage = `Halo For You, Always. Saya sudah membayar layanan Terima Jadi untuk ${productId.replace(/_dfy$/, "")}. Order ID: ${invoice}. Saya siap mengirim bahan yang diperlukan.${deliveryIntake(delivery)}`;
-    const actionUrl = productId.endsWith("_dfy") ? `https://wa.me/6281936109076?text=${encodeURIComponent(intakeMessage)}` : row.studio_url;
-    const actionLabel = productId.endsWith("_dfy") ? "Kirim bahan via WhatsApp" : "Buka Studio";
+    const form=formAction(row);
+    const actionUrl = form ? form.customer_action_url : productId.endsWith("_dfy") ? `https://wa.me/6281936109076?text=${encodeURIComponent(intakeMessage)}` : row.studio_url;
+    const actionLabel = form ? "Isi form Confession" : productId.endsWith("_dfy") ? "Kirim bahan via WhatsApp" : "Buka Studio";
     return `<div style="margin:0 0 12px;padding:22px;border:1px solid #e9d9cf;border-radius:18px;background:#fffdf9">
       <p style="margin:0 0 6px;color:#a33b4d;font-size:11px;font-weight:700;letter-spacing:2px;text-transform:uppercase">Kado digital</p>
       <h2 style="margin:0 0 18px;color:#342923;font-family:Georgia,serif;font-size:22px;font-weight:normal">${escapeHtml(label)}</h2>${delivery ? `\n      <p style="font-size:14px;line-height:1.6">Jasa kirim ${escapeHtml(delivery.label)} — Rp10.000 sudah lunas. Lengkapi kontak penerima dan jadwal melalui WhatsApp admin. Jika jadwal tidak dapat dilayani, pilih jadwal lain atau refund biaya jasa.</p>` : ''}
@@ -75,7 +79,8 @@ function emailHtml({ name, invoice, amount, rows, orderItems, statusUrl }) {
     </div>`;
   }).join("");
   const headline = doneForYou ? "Pesananmu sudah kami terima." : physical ? "Gift box kamu sedang disiapkan." : rows.length > 1 ? "Semua gift kamu sudah siap." : "Gift kamu sudah siap.";
-  const guidance = doneForYou ? "Kirim bahan melalui tombol di bawah agar tim kami dapat mulai merangkai gift kamu." : physical ? "Buka Studio untuk menyiapkan gift digitalmu. Kami juga sedang menyiapkan box fisiknya." : "Buka Studio untuk mulai menyusun gift personalmu.";
+  const hasForm = rows.some(row=>formAction(row));
+  const guidance = hasForm ? "Isi form Confession melalui tombol di bawah. Ceritakan tentang kalian, lalu unggah foto dan MP3 bila ada. Tim mulai merangkai gift setelah bahan lengkap; bantuan tetap tersedia melalui WhatsApp admin." : doneForYou ? "Kirim bahan melalui tombol di bawah agar tim kami dapat mulai merangkai gift kamu." : physical ? "Buka Studio untuk menyiapkan gift digitalmu. Kami juga sedang menyiapkan box fisiknya." : "Buka Studio untuk mulai menyusun gift personalmu.";
   return `<!doctype html><html lang="id"><head><meta name="viewport" content="width=device-width,initial-scale=1"></head>
   <body style="margin:0;padding:0;background:#f6eee8;color:#342923;font-family:Arial,sans-serif">
     <div style="max-width:600px;margin:0 auto;padding:24px 12px 40px">
@@ -149,7 +154,7 @@ async function runItem(env, order, productId, fetchImpl) {
       try {
         const result = await createProject(order, productId, env, fetchImpl);
         await env.DB.prepare(`UPDATE doku_fulfillment_items SET status = 'ready', locked_until = 0,
-          project_id = ?, studio_url = ?, gift_url = ?, last_error = NULL, updated_at = ? WHERE invoice = ? AND product_id = ?`).bind(result.projectId, result.studioUrl, result.giftUrl, now(), invoice, productId).run();
+          project_id = ?, studio_url = ?, gift_url = ?, ${result.formUrl ? 'form_url = ?, customer_action_type = ?, customer_action_url = ?, fulfillment_mode = ?, ' : ''}last_error = NULL, updated_at = ? WHERE invoice = ? AND product_id = ?`).bind(result.projectId, result.studioUrl, result.giftUrl, ...(result.formUrl?[result.formUrl,'form',result.customerActionUrl,'done_for_you']:[]), now(), invoice, productId).run();
       } catch (error) {
         await env.DB.prepare(`UPDATE doku_fulfillment_items SET status = 'needs_review', locked_until = 0,
           last_error = ?, updated_at = ? WHERE invoice = ? AND product_id = ?`).bind(safeError(error), now(), invoice, productId).run();
@@ -212,7 +217,7 @@ async function runFulfillment(env, invoice, fetchImpl = fetch) {
   return finished;
 }
 __name(runFulfillment, "runFulfillment");
-async function fulfillmentView(env, invoice) {
+async function fulfillmentView(env, invoice, paymentStatus) {
   const rows = await fulfillmentRows(env, invoice);
   if (!rows.length) return { status: "not_started", email_status: "not_started" };
   const items = rows.map((row) => ({
@@ -222,7 +227,8 @@ async function fulfillmentView(env, invoice) {
     studio_url: row.product_id.endsWith("_dfy") ? null : row.studio_url,
     gift_url: row.product_id.endsWith("_dfy") ? null : row.gift_url,
     email_status: row.email_status,
-    email_attempts: row.email_attempts
+    email_attempts: row.email_attempts,
+    ...(paymentStatus==='paid'&&row.product_id==='confession-page_dfy'&&row.customer_action_type==='form' ? {customer_action_type:'form',customer_action_url:null,form_url:null,...(formAction(row)||{})} : {})
   }));
   return items.length === 1 ? items[0] : {
     status: items.every((item) => item.status === "ready") ? "ready" : "partial",
@@ -242,3 +248,10 @@ __name(runPendingFulfillments, "runPendingFulfillments");
 
 
 export { now, changes, safeError, escapeHtml, customerFromOrder, fulfillmentRow, fulfillmentRows, ensureFulfillment, createProject, emailHtml, sendEmail, runItem, sendOrderEmail, runFulfillment, fulfillmentView, runPendingFulfillments };
+
+async function retryConfessionFulfillment(env,invoice){
+ const order=await env.DB.prepare('SELECT * FROM doku_orders WHERE invoice = ?').bind(invoice).first();if(!order||order.status!=='paid')return;
+ const items=JSON.parse(order.items_json);if(!items.some(i=>i.id==='confession-page_dfy'&&i.intake_mode==='form_v1'))return;
+ await env.DB.prepare(`UPDATE doku_fulfillment_items SET status='pending', locked_until=0 WHERE invoice=? AND product_id='confession-page_dfy' AND customer_action_type='form' AND attempts<5 AND ((status='needs_review' AND updated_at<=?) OR (status='processing' AND locked_until<=?))`).bind(invoice,now()-15,now()).run();
+}
+export {retryConfessionFulfillment};

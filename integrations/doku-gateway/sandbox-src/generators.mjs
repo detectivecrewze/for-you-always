@@ -1,3 +1,4 @@
+import {confessionResult} from '../src/confession-form.mjs';
 import { __name } from './helpers.mjs';
 // src/generators.mjs
 var originByProduct = Object.freeze({
@@ -42,6 +43,12 @@ __name(post, "post");
 async function generateGift(productId, invoice, customer, env, fetchImpl = fetch, giftIdFormat = 1) {
   const product = productId.replace(/_dfy$/, "");
   const orderId = `DOKU-SANDBOX-${invoice}`;
+  if(productId==='confession-page_dfy'&&env.CONFESSION_FORM_ENABLED==='true') {
+    const data=await post('https://crush-note-sandbox-api.aldoramadhan16.workers.dev/api/integrations/orders',{
+      orderId,fulfillmentMode:'done_for_you',customerName:customer.name,customerEmail:customer.email,customerWhatsapp:customer.phone,locale:'id'
+    },env.CRUSH_NOTE_INGEST_SECRET,fetchImpl,env.CRUSH_NOTE_WORKER);
+    return confessionResult(data,env);
+  }
   let data;
   if (["mixtape", "invitation", "loves"].includes(product)) {
     const host = originByProduct[product];
