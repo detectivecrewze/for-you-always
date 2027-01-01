@@ -1,4 +1,7 @@
 "use client";
+import {readSorryFormAction,type SorryFormAction} from '@/lib/sorry-form-action';
+import SorryFormNextStep from '@/app/components/SorryFormNextStep';
+
 
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import Navbar from "../../components/Navbar";
@@ -194,6 +197,7 @@ export default function OrderStatusPage() {
     const [searchInput, setSearchInput] = useState("");
     const [magicLinks, setMagicLinks] = useState<MagicLinks | null>(null);
     const [productId, setProductId] = useState<string>("");
+    const [sorryForm,setSorryForm]=useState<SorryFormAction|null>(null);
     const [letterForm,setLetterForm]=useState<LetterFormAction|null>(null);
     const [confessionForm, setConfessionForm] = useState<ConfessionFormAction | null>(null);
     const [letterDelivery, setLetterDelivery] = useState<LetterDelivery | null>(null);
@@ -260,6 +264,7 @@ export default function OrderStatusPage() {
             }
 
             setConfessionForm(isDoku ? readConfessionFormAction(raw.fulfillment, raw.status) : null);
+            setSorryForm(isDoku?readSorryFormAction(raw.fulfillment,raw.status,process.env.NODE_ENV==='development'&&process.env.NEXT_PUBLIC_CHECKOUT_PROVIDER==='doku-sandbox'):null);
             setLetterForm(isDoku ? readLetterFormAction(raw.fulfillment,raw.status):null);
             const fulfillment = raw.fulfillment;
             setLetterDelivery(isDoku ? readLetterDelivery(raw.items,raw.status) : null);
@@ -469,8 +474,8 @@ export default function OrderStatusPage() {
                                     color: "#6e5c53", lineHeight: 1.7,
                                     maxWidth: 440, margin: "0 auto",
                                 }}>
-                                    {(confessionForm||letterForm)
-                                        ? (letterForm ? "Pembayaran berhasil. Isi form Letter agar tim kami dapat mulai merangkai giftmu." : "Pembayaran berhasil. Isi form Confession agar tim kami dapat mulai merangkai ceritamu.")
+                                    {(confessionForm||letterForm||sorryForm)
+                                        ? (sorryForm ? "Pembayaran berhasil. Isi form Sorry Letter agar tim dapat mulai merangkai suratmu." : letterForm ? "Pembayaran berhasil. Isi form Letter agar tim kami dapat mulai merangkai giftmu." : "Pembayaran berhasil. Isi form Confession agar tim kami dapat mulai merangkai ceritamu.")
                                         : isDokuOrder && fulfillmentStatus !== "ready" && !isDoneForYou
                                         ? "Pembayaran berhasil. Studio gift sedang disiapkan; halaman ini akan memperbarui link secara otomatis."
                                         : isPlan
@@ -511,7 +516,8 @@ export default function OrderStatusPage() {
 
                             {isDoneForYou && confessionForm && orderId && <ConfessionFormNextStep action={confessionForm} invoice={orderId} sandbox={isSandboxOrder} onRefresh={() => fetchOrder(orderId, true)} />}
                             {isDoneForYou && letterForm && orderId && <LetterFormNextStep action={letterForm} invoice={orderId} sandbox={isSandboxOrder} delivery={letterDelivery} onRefresh={() => fetchOrder(orderId,true)} />}
-                            {isDoneForYou && !confessionForm && !letterForm && (
+                            {isDoneForYou && sorryForm && orderId && <SorryFormNextStep action={sorryForm} invoice={orderId} sandbox={isSandboxOrder} onRefresh={() => fetchOrder(orderId,true)} />}
+                            {isDoneForYou && !confessionForm && !letterForm && !sorryForm && (
                                 <div style={{ width: "100%", marginBottom: 32, padding: "22px", borderRadius: 18, border: "1px solid rgba(139,29,44,.2)", background: "linear-gradient(145deg, rgba(139,29,44,.08), #fff)", fontFamily: "var(--font-sans)", textAlign: "left" }}>
                                     <span style={{ display: "inline-block", marginBottom: 8, padding: "3px 9px", borderRadius: 99, background: "#8b1d2c", color: "#fff", fontSize: 9, fontWeight: 800, letterSpacing: ".1em" }}>TERIMA JADI</span>
                                     <h2 style={{ margin: "0 0 7px", color: "#382a24", fontFamily: "var(--font-display)", fontSize: 24 }}>{doneForYouProductName}</h2>

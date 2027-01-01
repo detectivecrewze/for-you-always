@@ -1,3 +1,4 @@
+import {sorryResult} from '../src/sorry-form.mjs';
 import {letterResult} from '../src/letter-form.mjs';
 import {confessionResult} from '../src/confession-form.mjs';
 import { __name } from './helpers.mjs';
@@ -44,6 +45,10 @@ __name(post, "post");
 async function generateGift(productId, invoice, customer, env, fetchImpl = fetch, giftIdFormat = 1) {
   const product = productId.replace(/_dfy$/, "");
   const orderId = `DOKU-SANDBOX-${invoice}`;
+  if(productId==='sorry_dfy'&&env.SORRY_FORM_ENABLED==='true'){
+    const data=await post('https://product.internal/api/dfy/integrations/orders',{orderId:invoice,customerName:customer.name,paid:true},env.SORRY_DFY_INGEST_SECRET,fetchImpl,env.SORRY_WORKER);
+    return sorryResult(data,env);
+  }
   if(productId==='letter_dfy'&&env.LETTER_FORM_ENABLED==='true'){
     const service=env.LETTER_FORM_DELIVERY;
     const data=await post('https://product.internal/dfy/integrations/orders',{operationId:crypto.randomUUID(),orderId,customerName:customer.name,paid:true,...(service?{deliveryService:{mode:service.mode,fee:service.fee,paid:true}}:{})},env.LETTER_DFY_INGEST_SECRET,fetchImpl,env.LETTER_WORKER);

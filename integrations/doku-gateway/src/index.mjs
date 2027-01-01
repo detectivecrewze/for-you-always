@@ -270,7 +270,7 @@ function createWorker(fetchImpl = fetch) {
         requestId,
         serialized,
         checkout.amount,
-        JSON.stringify(checkout.items.map((item) => ({ ...item, gift_id_format: 2, ...((env.CONFESSION_FORM_ENABLED==='true'&&item.id==='confession-page_dfy')||(env.LETTER_FORM_ENABLED==='true'&&item.id==='letter_dfy')?{intake_mode:'form_v1'}:{}) }))),
+        JSON.stringify(checkout.items.map((item) => ({ ...item, gift_id_format: 2, ...((env.CONFESSION_FORM_ENABLED==='true'&&item.id==='confession-page_dfy')||(env.LETTER_FORM_ENABLED==='true'&&item.id==='letter_dfy')||(env.SORRY_FORM_ENABLED==='true'&&item.id==='sorry_dfy')?{intake_mode:'form_v1'}:{}) }))),
         checkout.shipping ? JSON.stringify(checkout.shipping) : null,
         now2(),
         now2()

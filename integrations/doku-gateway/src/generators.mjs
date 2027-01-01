@@ -1,3 +1,4 @@
+import {sorryResult} from '../src/sorry-form.mjs';
 import {letterResult} from './letter-form.mjs';
 import {confessionResult} from './confession-form.mjs';
 import { __name } from './helpers.mjs';
@@ -30,6 +31,7 @@ __name(safeLink, "safeLink");
 function generatorReady(productId, env) {
   const product = productId.replace(/^(?:unbox_|giftbox_)/, "").replace(/_dfy$/, "");
   if(productId==='letter_dfy'&&env.LETTER_FORM_ENABLED==='true')return !!(env.LETTER_DFY_INGEST_SECRET&&typeof env.LETTER_WORKER?.fetch==='function');
+  if(productId==='sorry_dfy'&&env.SORRY_FORM_ENABLED==='true')return !!(env.SORRY_DFY_INGEST_SECRET&&typeof env.SORRY_WORKER?.fetch==='function');
   const requirements = {
     letter: ["LEGACY_GENERATOR_SECRET", "LETTER_WORKER"],
     voices: ["LEGACY_GENERATOR_SECRET", "VOICES_WORKER"],
@@ -66,6 +68,10 @@ __name(post, "post");
 async function generateGift(productId, invoice, customer, env, fetchImpl = fetch, giftIdFormat = 1) {
   const product = productId.replace(/^(?:unbox_|giftbox_)/, "").replace(/_dfy$/, "");
   const orderId = invoice;
+  if(productId==='sorry_dfy'&&env.SORRY_FORM_ENABLED==='true'){
+    const data=await post('https://product.internal/api/dfy/integrations/orders',{orderId,customerName:customer.name,paid:true},env.SORRY_DFY_INGEST_SECRET,fetchImpl,env.SORRY_WORKER);
+    return sorryResult(data,env);
+  }
   if(productId==='letter_dfy'&&env.LETTER_FORM_ENABLED==='true'){
     const service=env.LETTER_FORM_DELIVERY;
     const data=await post('https://product.internal/dfy/integrations/orders',{operationId:crypto.randomUUID(),orderId,customerName:customer.name,paid:true,...(service?{deliveryService:{mode:service.mode,fee:service.fee,paid:true}}:{})},env.LETTER_DFY_INGEST_SECRET,fetchImpl,env.LETTER_WORKER);

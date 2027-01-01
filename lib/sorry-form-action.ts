@@ -1,0 +1,5 @@
+export type SorryFormAction={url:string|null};
+export function readSorryFormAction(fulfillment:unknown,status:unknown,allowLocal=false):SorryFormAction|null{
+ if(status!=='paid'||!fulfillment||typeof fulfillment!=='object')return null;const input=fulfillment as Record<string,unknown>,rows=Array.isArray(input.items)?input.items:[input],row=rows.find((r):r is Record<string,unknown>=>!!r&&typeof r==='object'&&r.product_id==='sorry_dfy'&&r.customer_action_type==='form');if(!row)return null;
+ if(row.status!=='ready'||typeof row.form_url!=='string'||row.form_url!==row.customer_action_url)return {url:null};try{const u=new URL(row.form_url),local=allowLocal&&u.protocol==='http:'&&['127.0.0.1','localhost'].includes(u.hostname);if(!local&&(u.protocol!=='https:'||u.hostname!=='sorry.for-you-always.my.id'||u.port))return {url:null};if(u.username||u.password||u.search||!/^\/form\/sdfy-[a-f0-9]{24}$/.test(u.pathname)||!/^#token=[a-f0-9]{64}$/.test(u.hash))return {url:null};return {url:u.href};}catch{return {url:null};}
+}
