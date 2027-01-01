@@ -1,3 +1,4 @@
+import {letterResult} from '../src/letter-form.mjs';
 import {confessionResult} from '../src/confession-form.mjs';
 import { __name } from './helpers.mjs';
 // src/generators.mjs
@@ -43,6 +44,11 @@ __name(post, "post");
 async function generateGift(productId, invoice, customer, env, fetchImpl = fetch, giftIdFormat = 1) {
   const product = productId.replace(/_dfy$/, "");
   const orderId = `DOKU-SANDBOX-${invoice}`;
+  if(productId==='letter_dfy'&&env.LETTER_FORM_ENABLED==='true'){
+    const service=env.LETTER_FORM_DELIVERY;
+    const data=await post('https://product.internal/dfy/integrations/orders',{operationId:crypto.randomUUID(),orderId,customerName:customer.name,paid:true,...(service?{deliveryService:{mode:service.mode,fee:service.fee,paid:true}}:{})},env.LETTER_DFY_INGEST_SECRET,fetchImpl,env.LETTER_WORKER);
+    return letterResult(data,env);
+  }
   if(productId==='confession-page_dfy'&&env.CONFESSION_FORM_ENABLED==='true') {
     const data=await post('https://crush-note-sandbox-api.aldoramadhan16.workers.dev/api/integrations/orders',{
       orderId,fulfillmentMode:'done_for_you',customerName:customer.name,customerEmail:customer.email,customerWhatsapp:customer.phone,locale:'id'

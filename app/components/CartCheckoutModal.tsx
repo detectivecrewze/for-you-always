@@ -287,8 +287,8 @@ export default function CartCheckoutModal({ onClose, directItem }: CartCheckoutM
                             </span>
                         </h3>
                         <p style={{ fontSize: 13, color: "#8b7e75", margin: "0 0 28px", lineHeight: 1.6, fontFamily: "var(--font-sans)" }}>
-                            {isDoneForYou && items[0]?.id === "confession-page"
-                                ? "Setelah pembayaran, lengkapi bahan Confession melalui petunjuk di email atau halaman pesanan. Tim kami akan merangkai cerita dan mengirim link final setelah selesai."
+                            {isDoneForYou && (items[0]?.id === "confession-page" || (items[0]?.id === "letter" && process.env.NEXT_PUBLIC_LETTER_FORM_ENABLED !== "false"))
+                                ? (items[0]?.id === "letter" ? "Setelah pembayaran, lengkapi form Letter melalui petunjuk di email atau halaman pesanan. Tim kami akan merangkai gift dan mengirim link final setelah selesai." : "Setelah pembayaran, lengkapi bahan Confession melalui petunjuk di email atau halaman pesanan. Tim kami akan merangkai cerita dan mengirim link final setelah selesai.")
                                 : isDoneForYou
                                 ? "Setelah pembayaran, kirim bahan melalui WhatsApp. Tim kami akan mengerjakan gift dan mengirim link final setelah selesai."
                                 : items.length > 1
@@ -368,7 +368,7 @@ export default function CartCheckoutModal({ onClose, directItem }: CartCheckoutM
                                         <span style={{fontSize:13,color:"#382a24",lineHeight:1.5}}><strong>{LETTER_DELIVERY_LABELS[mode]}</strong><span style={{display:"block",fontSize:12,color:"#74645c"}}>{mode==="anonymous"?"Admin mengirim tanpa menyebut nama pengirim.":"Admin menyebut nama pengirim sesuai arahanmu."}</span></span>
                                     </label>)}
                                 </div>}
-                                {deliveryEnabled && <p style={{fontSize:11,color:"#74645c",lineHeight:1.65,margin:"12px 0 0"}}>Kontak penerima dan jadwal dilengkapi lewat WhatsApp admin setelah bayar. Jadwal dikonfirmasi bersama admin. Jika tidak dapat dilayani, kamu bisa memilih jadwal lain atau refund biaya jasa Rp10.000.</p>}
+                                {deliveryEnabled && <p style={{fontSize:11,color:"#74645c",lineHeight:1.65,margin:"12px 0 0"}}>{process.env.NEXT_PUBLIC_LETTER_FORM_ENABLED !== "false" ? "Kontak penerima dan jadwal dilengkapi di form setelah bayar." : "Kontak penerima dan jadwal dilengkapi lewat WhatsApp admin setelah bayar."} Jadwal dikonfirmasi bersama admin. Jika tidak dapat dilayani, kamu bisa memilih jadwal lain atau refund biaya jasa Rp10.000.</p>}
                             </fieldset>}
                             <button
                                 type="submit"

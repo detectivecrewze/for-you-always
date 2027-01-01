@@ -1,3 +1,4 @@
+import {letterResult} from './letter-form.mjs';
 import {confessionResult} from './confession-form.mjs';
 import { __name } from './helpers.mjs';
 // src/generators.mjs
@@ -28,6 +29,7 @@ function safeLink(value, product) {
 __name(safeLink, "safeLink");
 function generatorReady(productId, env) {
   const product = productId.replace(/^(?:unbox_|giftbox_)/, "").replace(/_dfy$/, "");
+  if(productId==='letter_dfy'&&env.LETTER_FORM_ENABLED==='true')return !!(env.LETTER_DFY_INGEST_SECRET&&typeof env.LETTER_WORKER?.fetch==='function');
   const requirements = {
     letter: ["LEGACY_GENERATOR_SECRET", "LETTER_WORKER"],
     voices: ["LEGACY_GENERATOR_SECRET", "VOICES_WORKER"],
@@ -64,6 +66,11 @@ __name(post, "post");
 async function generateGift(productId, invoice, customer, env, fetchImpl = fetch, giftIdFormat = 1) {
   const product = productId.replace(/^(?:unbox_|giftbox_)/, "").replace(/_dfy$/, "");
   const orderId = invoice;
+  if(productId==='letter_dfy'&&env.LETTER_FORM_ENABLED==='true'){
+    const service=env.LETTER_FORM_DELIVERY;
+    const data=await post('https://product.internal/dfy/integrations/orders',{operationId:crypto.randomUUID(),orderId,customerName:customer.name,paid:true,...(service?{deliveryService:{mode:service.mode,fee:service.fee,paid:true}}:{})},env.LETTER_DFY_INGEST_SECRET,fetchImpl,env.LETTER_WORKER);
+    return letterResult(data,env);
+  }
   if(productId==='confession-page_dfy'&&env.CONFESSION_FORM_ENABLED==='true') {
     const data=await post('https://crush-note-api.aldoramadhan16.workers.dev/api/integrations/orders',{
       orderId,fulfillmentMode:'done_for_you',customerName:customer.name,customerEmail:customer.email,customerWhatsapp:customer.phone,locale:'id'

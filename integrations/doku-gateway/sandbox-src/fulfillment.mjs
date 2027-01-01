@@ -1,4 +1,6 @@
-import {formAction} from '../src/confession-form.mjs';
+import {formAction as confessionAction} from '../src/confession-form.mjs';
+import {letterFormAction} from '../src/letter-form.mjs';
+const formAction=row=>letterFormAction(row)||confessionAction(row);
 import {emailHtml} from '../src/fulfillment.mjs';
 import { __name } from './helpers.mjs';
 import { generateGift } from './generators.mjs';
@@ -52,8 +54,8 @@ async function ensureFulfillment(env, order) {
   for (const item of items) {
     if (!item?.id) continue;
     await env.DB.prepare(`INSERT OR IGNORE INTO sandbox_fulfillment_items
-      (invoice, product_id, status, email_status, created_at, updated_at${item.intake_mode==='form_v1'&&item.id==='confession-page_dfy'?', customer_action_type, fulfillment_mode':''})
-      VALUES (?, ?, 'pending', 'pending', ?, ?${item.intake_mode==='form_v1'&&item.id==='confession-page_dfy'?", 'form', 'done_for_you'":''})`).bind(order.invoice, item.id, now(), now()).run();
+      (invoice, product_id, status, email_status, created_at, updated_at${item.intake_mode==='form_v1'&&['confession-page_dfy','letter_dfy'].includes(item.id)?', customer_action_type, fulfillment_mode':''})
+      VALUES (?, ?, 'pending', 'pending', ?, ?${item.intake_mode==='form_v1'&&['confession-page_dfy','letter_dfy'].includes(item.id)?", 'form', 'done_for_you'":''})`).bind(order.invoice, item.id, now(), now()).run();
   }
   return fulfillmentRows(env, order.invoice);
 }
@@ -62,7 +64,7 @@ async function createProject(order, productId, env, fetchImpl) {
   const items = JSON.parse(order.items_json);
   const giftIdFormat = items.find((item) => item.id === productId)?.gift_id_format || 1;
   const item=items.find(item=>item.id===productId);
-  const scopedEnv=productId==='confession-page_dfy'?{...env,CONFESSION_FORM_ENABLED:item?.intake_mode==='form_v1'?'true':'false'}:env;
+  const scopedEnv=productId==='letter_dfy'?{...env,LETTER_FORM_ENABLED:item?.intake_mode==='form_v1'?'true':'false',LETTER_FORM_DELIVERY:item?.delivery_service||null}:productId==='confession-page_dfy'?{...env,CONFESSION_FORM_ENABLED:item?.intake_mode==='form_v1'?'true':'false'}:env;
   return generateGift(productId, order.invoice, customerFromOrder(order), scopedEnv, fetchImpl, giftIdFormat);
 }
 __name(createProject, "createProject");
@@ -177,7 +179,7 @@ async function fulfillmentView(env, invoice, paymentStatus) {
     gift_url: row.product_id.endsWith("_dfy") ? null : row.gift_url,
     email_status: row.email_status,
     email_attempts: row.email_attempts,
-    ...(paymentStatus==='paid'&&row.product_id==='confession-page_dfy'&&row.customer_action_type==='form' ? {customer_action_type:'form',customer_action_url:null,form_url:null,...(formAction(row)||{})} : {})
+    ...(paymentStatus==='paid'&&['confession-page_dfy','letter_dfy'].includes(row.product_id)&&row.customer_action_type==='form' ? {customer_action_type:'form',customer_action_url:null,form_url:null,...(formAction(row)||{})} : {})
   }));
   return items.length === 1 ? items[0] : {
     status: items.every((item) => item.status === "ready") ? "ready" : "partial",
@@ -200,7 +202,7 @@ export { now, changes, safeError, escapeHtml, customerFromOrder, emailAllowed, f
 
 async function retryConfessionFulfillment(env,invoice){
  const order=await env.DB.prepare('SELECT * FROM sandbox_orders WHERE invoice = ?').bind(invoice).first();if(!order||order.status!=='paid')return;
- const items=JSON.parse(order.items_json);if(!items.some(i=>i.id==='confession-page_dfy'&&i.intake_mode==='form_v1'))return;
- await env.DB.prepare(`UPDATE sandbox_fulfillment_items SET status='pending', locked_until=0 WHERE invoice=? AND product_id='confession-page_dfy' AND customer_action_type='form' AND attempts<5 AND ((status='needs_review' AND updated_at<=?) OR (status='processing' AND locked_until<=?))`).bind(invoice,now()-15,now()).run();
+ const items=JSON.parse(order.items_json);const formItem=items.find(i=>['confession-page_dfy','letter_dfy'].includes(i.id)&&i.intake_mode==='form_v1');if(!formItem)return;
+ await env.DB.prepare(`UPDATE sandbox_fulfillment_items SET status='pending', locked_until=0 WHERE invoice=? AND product_id=? AND customer_action_type='form' AND attempts<5 AND ((status='needs_review' AND updated_at<=?) OR (status='processing' AND locked_until<=?))`).bind(invoice,formItem.id,now()-15,now()).run();
 }
 export {retryConfessionFulfillment};

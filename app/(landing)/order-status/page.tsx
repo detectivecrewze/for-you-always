@@ -6,6 +6,8 @@ import Link from "next/link";
 import { trackMetaPurchase } from "@/lib/pixel";
 import {readLetterDelivery,deliveryWhatsAppText,type LetterDelivery} from "@/lib/letter-delivery";
 import {readConfessionFormAction,type ConfessionFormAction} from "@/lib/confession-form-action";
+import {readLetterFormAction,type LetterFormAction} from "@/lib/letter-form-action";
+import LetterFormNextStep from "@/app/components/LetterFormNextStep";
 import ConfessionFormNextStep from "@/app/components/ConfessionFormNextStep";
 
 // ── Product metadata (mirrors gateway) ───────────────────────────────────
@@ -192,6 +194,7 @@ export default function OrderStatusPage() {
     const [searchInput, setSearchInput] = useState("");
     const [magicLinks, setMagicLinks] = useState<MagicLinks | null>(null);
     const [productId, setProductId] = useState<string>("");
+    const [letterForm,setLetterForm]=useState<LetterFormAction|null>(null);
     const [confessionForm, setConfessionForm] = useState<ConfessionFormAction | null>(null);
     const [letterDelivery, setLetterDelivery] = useState<LetterDelivery | null>(null);
     const [sandboxEmailStatus, setSandboxEmailStatus] = useState<string | null>(null);
@@ -257,6 +260,7 @@ export default function OrderStatusPage() {
             }
 
             setConfessionForm(isDoku ? readConfessionFormAction(raw.fulfillment, raw.status) : null);
+            setLetterForm(isDoku ? readLetterFormAction(raw.fulfillment,raw.status):null);
             const fulfillment = raw.fulfillment;
             setLetterDelivery(isDoku ? readLetterDelivery(raw.items,raw.status) : null);
             const fulfillmentItems = isDoku
@@ -465,8 +469,8 @@ export default function OrderStatusPage() {
                                     color: "#6e5c53", lineHeight: 1.7,
                                     maxWidth: 440, margin: "0 auto",
                                 }}>
-                                    {confessionForm
-                                        ? "Pembayaran berhasil. Isi form Confession agar tim kami dapat mulai merangkai ceritamu."
+                                    {(confessionForm||letterForm)
+                                        ? (letterForm ? "Pembayaran berhasil. Isi form Letter agar tim kami dapat mulai merangkai giftmu." : "Pembayaran berhasil. Isi form Confession agar tim kami dapat mulai merangkai ceritamu.")
                                         : isDokuOrder && fulfillmentStatus !== "ready" && !isDoneForYou
                                         ? "Pembayaran berhasil. Studio gift sedang disiapkan; halaman ini akan memperbarui link secara otomatis."
                                         : isPlan
@@ -506,7 +510,8 @@ export default function OrderStatusPage() {
                             )}
 
                             {isDoneForYou && confessionForm && orderId && <ConfessionFormNextStep action={confessionForm} invoice={orderId} sandbox={isSandboxOrder} onRefresh={() => fetchOrder(orderId, true)} />}
-                            {isDoneForYou && !confessionForm && (
+                            {isDoneForYou && letterForm && orderId && <LetterFormNextStep action={letterForm} invoice={orderId} sandbox={isSandboxOrder} delivery={letterDelivery} onRefresh={() => fetchOrder(orderId,true)} />}
+                            {isDoneForYou && !confessionForm && !letterForm && (
                                 <div style={{ width: "100%", marginBottom: 32, padding: "22px", borderRadius: 18, border: "1px solid rgba(139,29,44,.2)", background: "linear-gradient(145deg, rgba(139,29,44,.08), #fff)", fontFamily: "var(--font-sans)", textAlign: "left" }}>
                                     <span style={{ display: "inline-block", marginBottom: 8, padding: "3px 9px", borderRadius: 99, background: "#8b1d2c", color: "#fff", fontSize: 9, fontWeight: 800, letterSpacing: ".1em" }}>TERIMA JADI</span>
                                     <h2 style={{ margin: "0 0 7px", color: "#382a24", fontFamily: "var(--font-display)", fontSize: 24 }}>{doneForYouProductName}</h2>
