@@ -1,3 +1,4 @@
+import {retroResult} from '../src/retro-form.mjs';
 import {sorryResult} from '../src/sorry-form.mjs';
 import {letterResult} from '../src/letter-form.mjs';
 import {confessionResult} from '../src/confession-form.mjs';
@@ -59,6 +60,10 @@ async function generateGift(productId, invoice, customer, env, fetchImpl = fetch
       orderId,fulfillmentMode:'done_for_you',customerName:customer.name,customerEmail:customer.email,customerWhatsapp:customer.phone,locale:'id'
     },env.CRUSH_NOTE_INGEST_SECRET,fetchImpl,env.CRUSH_NOTE_WORKER);
     return confessionResult(data,env);
+  }
+  if(productId==='retro_dfy'&&env.RETRO_FORM_ENABLED==='true'){
+    const data=await post('https://product.internal/api/dfy/integrations/orders',{operationId:crypto.randomUUID(),orderId:invoice,customerName:customer.name,product:'retro',mode:'done_for_you'},env.RETRO_DFY_INGEST_SECRET,fetchImpl,env.RETRO_DFY_WORKER);
+    return retroResult(data,env);
   }
   let data;
   if (["mixtape", "invitation", "loves"].includes(product)) {
