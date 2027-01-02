@@ -1,3 +1,4 @@
+import {invitationResult} from '../src/invitation-form.mjs';
 import {retroResult} from '../src/retro-form.mjs';
 import {sorryResult} from '../src/sorry-form.mjs';
 import {letterResult} from './letter-form.mjs';
@@ -34,6 +35,7 @@ function generatorReady(productId, env) {
   if(productId==='letter_dfy'&&env.LETTER_FORM_ENABLED==='true')return !!(env.LETTER_DFY_INGEST_SECRET&&typeof env.LETTER_WORKER?.fetch==='function');
   if(productId==='sorry_dfy'&&env.SORRY_FORM_ENABLED==='true')return !!(env.SORRY_DFY_INGEST_SECRET&&typeof env.SORRY_WORKER?.fetch==='function');
   if(productId==='retro_dfy'&&env.RETRO_FORM_ENABLED==='true')return !!(env.RETRO_DFY_INGEST_SECRET&&typeof env.RETRO_DFY_WORKER?.fetch==='function');
+  if(productId==='invitation_dfy'&&env.INVITATION_FORM_ENABLED==='true')return !!(env.INVITATION_DFY_INGEST_SECRET&&typeof env.INVITATION_DFY_WORKER?.fetch==='function');
   const requirements = {
     letter: ["LEGACY_GENERATOR_SECRET", "LETTER_WORKER"],
     voices: ["LEGACY_GENERATOR_SECRET", "VOICES_WORKER"],
@@ -88,6 +90,10 @@ async function generateGift(productId, invoice, customer, env, fetchImpl = fetch
   if(productId==='retro_dfy'&&env.RETRO_FORM_ENABLED==='true'){
     const data=await post('https://product.internal/api/dfy/integrations/orders',{operationId:crypto.randomUUID(),orderId,customerName:customer.name,product:'retro',mode:'done_for_you'},env.RETRO_DFY_INGEST_SECRET,fetchImpl,env.RETRO_DFY_WORKER);
     return retroResult(data,env);
+  }
+  if(productId==='invitation_dfy'&&env.INVITATION_FORM_ENABLED==='true'){
+    const data=await post('https://product.internal/api/dfy/integrations/orders',{operationId:crypto.randomUUID(),orderId,customerName:customer.name,product:'invitation',mode:'done_for_you'},env.INVITATION_DFY_INGEST_SECRET,fetchImpl,env.INVITATION_DFY_WORKER);
+    return invitationResult(data,env);
   }
   let data;
   if (["mixtape", "invitation", "loves"].includes(product)) {

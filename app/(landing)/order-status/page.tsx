@@ -1,4 +1,6 @@
 "use client";
+import {readInvitationFormAction,type InvitationFormAction} from '@/lib/invitation-form-action';
+import InvitationFormNextStep from '@/app/components/InvitationFormNextStep';
 import {readRetroFormAction,type RetroFormAction} from '@/lib/retro-form-action';
 import RetroFormNextStep from '@/app/components/RetroFormNextStep';
 
@@ -200,6 +202,7 @@ export default function OrderStatusPage() {
     const [searchInput, setSearchInput] = useState("");
     const [magicLinks, setMagicLinks] = useState<MagicLinks | null>(null);
     const [productId, setProductId] = useState<string>("");
+    const [invitationForm,setInvitationForm]=useState<InvitationFormAction|null>(null);
     const [retroForm,setRetroForm]=useState<RetroFormAction|null>(null);
     const [sorryForm,setSorryForm]=useState<SorryFormAction|null>(null);
     const [letterForm,setLetterForm]=useState<LetterFormAction|null>(null);
@@ -268,6 +271,7 @@ export default function OrderStatusPage() {
             }
 
             setConfessionForm(isDoku ? readConfessionFormAction(raw.fulfillment, raw.status) : null);
+            setInvitationForm(isDoku?readInvitationFormAction(raw.fulfillment,raw.status,process.env.NODE_ENV==='development'&&process.env.NEXT_PUBLIC_CHECKOUT_PROVIDER==='doku-sandbox'):null);
             setRetroForm(isDoku?readRetroFormAction(raw.fulfillment,raw.status,process.env.NODE_ENV==='development'&&process.env.NEXT_PUBLIC_CHECKOUT_PROVIDER==='doku-sandbox'):null);
             setSorryForm(isDoku?readSorryFormAction(raw.fulfillment,raw.status,process.env.NODE_ENV==='development'&&process.env.NEXT_PUBLIC_CHECKOUT_PROVIDER==='doku-sandbox'):null);
             setLetterForm(isDoku ? readLetterFormAction(raw.fulfillment,raw.status):null);
@@ -479,8 +483,8 @@ export default function OrderStatusPage() {
                                     color: "#6e5c53", lineHeight: 1.7,
                                     maxWidth: 440, margin: "0 auto",
                                 }}>
-                                    {(confessionForm||letterForm||sorryForm||retroForm)
-                                        ? (retroForm ? "Pembayaran berhasil. Isi form Retro Edition agar tim dapat mulai merangkai kadomu." : sorryForm ? "Pembayaran berhasil. Isi form Sorry Letter agar tim dapat mulai merangkai suratmu." : letterForm ? "Pembayaran berhasil. Isi form Letter agar tim kami dapat mulai merangkai giftmu." : "Pembayaran berhasil. Isi form Confession agar tim kami dapat mulai merangkai ceritamu.")
+                                    {(confessionForm||letterForm||sorryForm||retroForm||invitationForm)
+                                        ? (invitationForm ? "Pembayaran berhasil. Isi form Invitation / Rundown agar tim dapat mulai merangkai undanganmu." : retroForm ? "Pembayaran berhasil. Isi form Retro Edition agar tim dapat mulai merangkai kadomu." : sorryForm ? "Pembayaran berhasil. Isi form Sorry Letter agar tim dapat mulai merangkai suratmu." : letterForm ? "Pembayaran berhasil. Isi form Letter agar tim kami dapat mulai merangkai giftmu." : "Pembayaran berhasil. Isi form Confession agar tim kami dapat mulai merangkai ceritamu.")
                                         : isDokuOrder && fulfillmentStatus !== "ready" && !isDoneForYou
                                         ? "Pembayaran berhasil. Studio gift sedang disiapkan; halaman ini akan memperbarui link secara otomatis."
                                         : isPlan
@@ -523,7 +527,8 @@ export default function OrderStatusPage() {
                             {isDoneForYou && letterForm && orderId && <LetterFormNextStep action={letterForm} invoice={orderId} sandbox={isSandboxOrder} delivery={letterDelivery} onRefresh={() => fetchOrder(orderId,true)} />}
                             {isDoneForYou && sorryForm && orderId && <SorryFormNextStep action={sorryForm} invoice={orderId} sandbox={isSandboxOrder} onRefresh={() => fetchOrder(orderId,true)} />}
                             {isDoneForYou && retroForm && orderId && <RetroFormNextStep action={retroForm} invoice={orderId} sandbox={isSandboxOrder} onRefresh={() => fetchOrder(orderId,true)} />}
-                            {isDoneForYou && !confessionForm && !letterForm && !sorryForm && !retroForm && (
+                            {isDoneForYou && invitationForm && orderId && <InvitationFormNextStep action={invitationForm} invoice={orderId} sandbox={isSandboxOrder} onRefresh={() => fetchOrder(orderId,true)} />}
+                            {isDoneForYou && !confessionForm && !letterForm && !sorryForm && !retroForm && !invitationForm && (
                                 <div style={{ width: "100%", marginBottom: 32, padding: "22px", borderRadius: 18, border: "1px solid rgba(139,29,44,.2)", background: "linear-gradient(145deg, rgba(139,29,44,.08), #fff)", fontFamily: "var(--font-sans)", textAlign: "left" }}>
                                     <span style={{ display: "inline-block", marginBottom: 8, padding: "3px 9px", borderRadius: 99, background: "#8b1d2c", color: "#fff", fontSize: 9, fontWeight: 800, letterSpacing: ".1em" }}>TERIMA JADI</span>
                                     <h2 style={{ margin: "0 0 7px", color: "#382a24", fontFamily: "var(--font-display)", fontSize: 24 }}>{doneForYouProductName}</h2>
