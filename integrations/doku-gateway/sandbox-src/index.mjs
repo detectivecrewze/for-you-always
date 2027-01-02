@@ -225,7 +225,7 @@ function createWorker(fetchImpl = fetch) {
         requestId,
         serialized,
         checkout.amount,
-        JSON.stringify(checkout.items.map((item) => ({ ...item, gift_id_format: 2, ...((env.CONFESSION_FORM_ENABLED==='true'&&item.id==='confession-page_dfy')||(env.LETTER_FORM_ENABLED==='true'&&item.id==='letter_dfy')||(env.SORRY_FORM_ENABLED==='true'&&item.id==='sorry_dfy')||(env.RETRO_FORM_ENABLED==='true'&&item.id==='retro_dfy')||(env.INVITATION_FORM_ENABLED==='true'&&item.id==='invitation_dfy')?{intake_mode:'form_v1'}:{}) }))),
+        JSON.stringify(checkout.items.map((item) => ({ ...item, gift_id_format: 2, ...((env.CONFESSION_FORM_ENABLED==='true'&&item.id==='confession-page_dfy')||(env.LETTER_FORM_ENABLED==='true'&&item.id==='letter_dfy')||(env.SORRY_FORM_ENABLED==='true'&&item.id==='sorry_dfy')||(env.RETRO_FORM_ENABLED==='true'&&item.id==='retro_dfy')||(env.INVITATION_FORM_ENABLED==='true'&&item.id==='invitation_dfy')||(env.BIRTHDAY_FORM_ENABLED==='true'&&item.id==='birthday_dfy')?{intake_mode:'form_v1'}:{}) }))),
         now2(),
         now2()
       ).run();

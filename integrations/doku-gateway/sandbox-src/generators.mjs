@@ -1,3 +1,4 @@
+import {birthdayResult} from '../src/birthday-form.mjs';
 import {invitationResult} from '../src/invitation-form.mjs';
 import {retroResult} from '../src/retro-form.mjs';
 import {sorryResult} from '../src/sorry-form.mjs';
@@ -69,6 +70,10 @@ async function generateGift(productId, invoice, customer, env, fetchImpl = fetch
   if(productId==='invitation_dfy'&&env.INVITATION_FORM_ENABLED==='true'){
     const data=await post('https://product.internal/api/dfy/integrations/orders',{operationId:crypto.randomUUID(),orderId,customerName:customer.name,product:'invitation',mode:'done_for_you'},env.INVITATION_DFY_INGEST_SECRET,fetchImpl,env.INVITATION_DFY_WORKER);
     return invitationResult(data,env);
+  }
+  if(productId==='birthday_dfy'&&env.BIRTHDAY_FORM_ENABLED==='true'){
+    const data=await post('https://product.internal/api/dfy/integrations/orders',{operationId:crypto.randomUUID(),orderId,customerName:customer.name,product:'birthday',mode:'done_for_you'},env.BIRTHDAY_DFY_INGEST_SECRET,fetchImpl,env.BIRTHDAY_DFY_WORKER||env.SNOOPY_WORKER);
+    return birthdayResult(data,env);
   }
   let data;
   if (["mixtape", "invitation", "loves"].includes(product)) {
